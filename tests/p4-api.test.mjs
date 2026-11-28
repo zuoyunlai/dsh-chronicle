@@ -10,13 +10,35 @@ import assert from 'node:assert/strict'
 
 import { createChronicleApi, registerChronicleRoutes } from '../lib/api.js'
 
-const NOW = new Date('2026-11-09T21:00:00+08:00').getTime()
+// 时间基准跟着真实时钟走（2026-11-28 修）。
+//
+// 为什么：这个文件里有一处断言走的是**路由层**的真实时钟——
+// `/chronicle/api/recent?days=abc` 坏参数要退回 7 天窗口，而窗口以 `Date.now()` 为基准
+// （`api.recent()` 的 now 默认真实时钟，路由层不注入：`api.recent({ days, limit })` 没传 now）。
+// fixture 的日期一旦钉死（原来钉在 2026-11-09/08/10-01），过了 7 天窗口里就一条都不剩，
+// 断言从 2 变成 0——而且是与被测代码无关地**随日期腐烂**：2026-11-16 起这条就一直红，
+// 只是 14 天里没人往 main 推送，CI 没被触发，2026-11-28 推 CI 依赖时才第一次暴露。
+//
+// 同文件里其余测试都显式传了 now（`api.recent({ days: 7, now: NOW })`），所以只有这一条会烂。
+// 现在 fixture 改成「相对现在」，意图不变：两条近的 + 一条 20 天前的。
+const NOW = Date.now()
+const HOUR = 3600000
+const DAY = 86400000
+const T_A = NOW - 2 * HOUR
+const T_B = NOW - 1 * DAY
+const T_C = NOW - 20 * DAY
+/** 与 lib/api.js 的 localDay 同口径（本地时区）。 */
+const localDay = (ts) => {
+  const d = new Date(ts)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const iso = (ts) => new Date(ts).toISOString()
 
 function fixture() {
   const entries = [
-    { ref: 'a', ts: '2026-11-09T20:00:00+08:00', day: '2026-11-09', title: '改 ingest.js', claim: '思考块', importance: 4, entities: ['dsh-chronicle', 'ingest.js'] },
-    { ref: 'b', ts: '2026-11-08T10:00:00+08:00', day: '2026-11-08', title: '接入 LLM 打分', claim: '一天一次', importance: 3, entities: ['llm.js'] },
-    { ref: 'c', ts: '2026-10-01T10:00:00+08:00', day: '2026-10-01', title: '很老的记录', claim: '旧', importance: 2, entities: [] },
+    { ref: 'a', ts: iso(T_A), day: localDay(T_A), title: '改 ingest.js', claim: '思考块', importance: 4, entities: ['dsh-chronicle', 'ingest.js'] },
+    { ref: 'b', ts: iso(T_B), day: localDay(T_B), title: '接入 LLM 打分', claim: '一天一次', importance: 3, entities: ['llm.js'] },
+    { ref: 'c', ts: iso(T_C), day: localDay(T_C), title: '很老的记录', claim: '旧', importance: 2, entities: [] },
   ]
   const edges = [{ a: 'dsh-chronicle', b: 'llm.js', weight: 2 }]
   return {
@@ -66,7 +88,7 @@ test('summary：给出总数、边数与今日条数', async () => {
   assert.equal(summary.edges, 1)
   assert.match(summary.today, /^\d{4}-\d{2}-\d{2}$/, 'today 跟着真实时钟走，不该写死')
   assert.ok(summary.todayEntries >= 0)
-  assert.equal(summary.lastDay, '2026-11-09')
+  assert.equal(summary.lastDay, localDay(T_A))
 })
 
 test('recent：按天数窗口过滤，新的在前', async () => {
