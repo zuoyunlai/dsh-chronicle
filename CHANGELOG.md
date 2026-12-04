@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2.6.1 — 2026-12-04
+
+**修发版门禁：面板用例的语言依赖。**
+
+- p9 的 `renderSeeded` 现在把语言钉死为中文（未显式给 `uiLocale` 的用例），英文用例自己传 `en`
+- 原因：CI 的 ubuntu `navigator.language` 是 `en-US`，本机 Windows 是 `zh-CN`；同一批「应为中文」的断言在 CI 全红、本地全绿（v2.6.0 的 tag 因此没能发出去）
+- 顺手：六个视图标签改用本帧 `resolvedLocale` 取文案，不再读模块级全局（实机出现过「标签英文、正文中文」）
+
 ## 2.6.0 — 2026-12-04
 
 对应 `docs/REVIEW-2026-12-04.md`。

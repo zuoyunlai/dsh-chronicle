@@ -279,7 +279,14 @@ function renderSeeded(React, Body, log, view, state, query = '') {
   React.__resetSlots()
   React.__seedSlot(0, view)
   React.__seedSlot(1, query)
-  React.__seedSlot(2, state)
+  // 语言必须钉死（2026-12-04：CI 的 ubuntu navigator.language 是 en-US，
+  // 而本机 Windows 是 zh-CN ⇒ 同一批「应为中文」的断言在 CI 全红、本地全绿）。
+  // 没显式给 uiLocale 的用例按中文渲染；英文用例自己传 'en'。
+  const seeded =
+    state && state.summary && !state.summary.uiLocale
+      ? { ...state, summary: { ...state.summary, uiLocale: 'zh' } }
+      : state
+  React.__seedSlot(2, seeded)
   log.elements.length = 0
   renderToLog(Body(), React, log)
   return log.elements
