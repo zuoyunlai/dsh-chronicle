@@ -107,6 +107,21 @@ dsh plugin --profile <你的 profile> add dsh-chronicle
 
 ---
 
+## 独立 CLI（不依赖 DSH 宿主）
+
+```bash
+# 把 Claude Code 的会话导成事件行（同一会话重复导入按 sid#seq 去重）
+dsh-chronicle import claude-code ~/.claude/projects/<project>/<session>.jsonl \
+  --data ~/.dsh/dsh-chronicle
+
+# 收口某一天，产出周文件与台账（不需要宿主）
+dsh-chronicle close 2026-11-20 --data ~/.dsh/dsh-chronicle --vault ~/dsh-chronicle-vault
+```
+
+采集是唯一与宿主耦合的点（`session/event` 订阅 + 回捞）；「事件 JSONL → 收口 → 台账」这一段
+与 harness 无关。其他 harness 只要能按 `{sid, seq, ts, kind, text, ws}` 写出事件行，
+就能复用同一套收口与台账。当前内置适配器：Claude Code（`lib/adapters/claude-code.mjs`）。
+
 ## 数据放哪
 
 | 目录 | 内容 | 删了会怎样 |

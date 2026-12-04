@@ -15,12 +15,16 @@
  */
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { closeDay } from '../lib/close.js'
+import { appendEvents, readEvents } from '../lib/store.js'
+import { parseClaudeCodeSession } from '../lib/adapters/claude-code.mjs'
 
 const HELP = `dsh-chronicle CLI（独立收口，不需要 DSH 宿主）
 
 用法：
   chronicle close <YYYY-MM-DD> [--data DIR] [--vault DIR] [--floor N] [--no-git]
+  chronicle import claude-code <会话.jsonl> [--data DIR]
 
 参数：
   --data DIR   私有数据目录（含 events/<day>.jsonl）；默认 $DSH_CHRONICLE_DATA 或 ~/.dsh/dsh-chronicle
@@ -36,16 +40,53 @@ export function parseArgs(argv) {
   const args = argv.slice(2)
   if (args.length === 0 || args.includes('--help') || args.includes('-h')) return null
   const command = args[0]
-  const day = args[1] && /^\d{4}-\d{2}-\d{2}$/.test(args[1]) ? args[1] : ''
+  const format = command === 'import' ? args[1] : ''
+  const dayLike = /^\d{4}-\d{2}-\d{2}$/.test(args[1] || '') ? args[1] : ''
+  const file = command === 'import' ? args[2] : ''
+  const day = dayLike
   const opts = { floor: 3, git: true }
-  for (let i = 2; i < args.length; i += 1) {
+  for (let i = command === 'import' ? 3 : 2; i < args.length; i += 1) {
     const key = args[i]
     if (key === '--data') opts.data = args[++i]
     else if (key === '--vault') opts.vault = args[++i]
     else if (key === '--floor') opts.floor = Number(args[++i]) || 3
     else if (key === '--no-git') opts.git = false
   }
-  return { command, day, opts }
+  return { command, format, file, day, opts }
+}
+
+/**
+ * 导入一份外部 harness 的会话（当前只支持 Claude Code）。
+ * 同一会话重复导入按 sid#seq 去重，不会写重复行。
+ */
+async function importSession({ format, file, opts, env }) {
+  if (format !== 'claude-code' || !file) {
+    process.stderr.write(`只支持 import claude-code <file>\n\n${HELP}`)
+    return 1
+  }
+  const dataDir = opts.data || env.DSH_CHRONICLE_DATA || join(env.DSH_HOME || join(homedir(), '.dsh'), 'dsh-chronicle')
+  let text
+  try {
+    text = await readFile(file, 'utf8')
+  } catch (error) {
+    process.stderr.write(`读不到会话文件：${(error && error.message) || error}\n`)
+    return 1
+  }
+  const { rows, skipped } = parseClaudeCodeSession(text)
+  const byDay = new Map()
+  for (const row of rows) {
+    if (!byDay.has(row.day)) byDay.set(row.day, [])
+    byDay.get(row.day).push(row)
+  }
+  let written = 0
+  for (const [day, list] of byDay) {
+    const { rows: existing } = await readEvents(dataDir, day)
+    const seen = new Set(existing.map((row) => `${row.sid}#${row.seq}`))
+    const fresh = list.filter((row) => !seen.has(`${row.sid}#${row.seq}`)).map(({ day: _day, ...row }) => row)
+    if (fresh.length > 0) written += await appendEvents(dataDir, day, fresh)
+  }
+  process.stdout.write(`导入 ${written} 行（跳过 ${skipped}）· 数据目录 ${dataDir}\n`)
+  return 0
 }
 
 /**
@@ -59,7 +100,8 @@ export async function run(argv, env = process.env) {
     process.stdout.write(HELP)
     return 0
   }
-  const { command, day, opts } = parsed
+  const { command, format, file, day, opts } = parsed
+  if (command === 'import') return importSession({ format, file, opts, env })
   if (command !== 'close' || !day) {
     process.stderr.write(`未知命令或缺少日期：${command} ${day || ''}\n\n${HELP}`)
     return 1

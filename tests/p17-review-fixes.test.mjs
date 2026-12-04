@@ -407,3 +407,53 @@ test('面板 locale 端点：返回 zh/en 文案表；未接线时返回空表�
   assert.equal(value.zh.title, '起居注')
   assert.equal(value.en.title, 'Chronicle')
 })
+
+/* ---------- §6.4：Claude Code 适配器 + CLI import ---------- */
+
+test('parseClaudeCodeSession：user/assistant/tool/toolresult 映射，思考块丢弃，成功结果不留正文', async () => {
+  const { parseClaudeCodeSession } = await import('../lib/adapters/claude-code.mjs')
+  const t = '2026-11-20T14:44:01.537Z'
+  const line = (o) => JSON.stringify({ timestamp: t, sessionId: 'sess-1', cwd: 'E:\\w\\demo', ...o })
+  const text = [
+    line({ type: 'user', message: { role: 'user', content: '把收口改成跨午夜' } }),
+    line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'x' }, { type: 'text', text: '定了。' }] } }),
+    line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'E:/w/demo/a.js' } }] } }),
+    line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', is_error: true, content: 'Error: boom' }] } }),
+    line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', is_error: false, content: 'ok' }] } }),
+    line({ type: 'user', isSidechain: true, message: { role: 'user', content: '子代理' } }),
+  ].join('\n')
+  const { rows, skipped } = parseClaudeCodeSession(text)
+  assert.equal(rows.length, 5, '子代理那份被跳过')
+  assert.equal(skipped, 2, '思考块 + 子代理各一次')
+  assert.deepEqual(rows.map((r) => r.kind), ['user', 'assistant', 'tool', 'toolresult', 'toolresult'])
+  assert.equal(rows[2].tool, 'Edit')
+  assert.equal(rows[2].arg, 'E:/w/demo/a.js')
+  assert.equal(rows[3].ok, false)
+  assert.match(rows[3].text, /boom/)
+  assert.ok(!('text' in rows[4]), '成功的 toolresult 不留正文')
+  assert.equal(rows[0].ws, 'demo')
+  assert.equal(new Set(rows.map((r) => r.seq)).size, 5, 'seq 递增且唯一')
+})
+
+test('CLI import claude-code：写入事件行，重复导入按 sid#seq 去重', async () => {
+  const { run } = await import('../bin/chronicle.mjs')
+  await withDirs(async (dataDir) => {
+    const file = join(dataDir, 'session.jsonl')
+    const t = '2026-11-20T14:44:01.537Z'
+    const base = { timestamp: t, sessionId: 'sess-9', cwd: 'E:\\w\\demo' }
+    await writeFile(
+      file,
+      [
+        JSON.stringify({ ...base, type: 'user', message: { role: 'user', content: '决定先做适配器' } }),
+        JSON.stringify({ ...base, type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: '好' }] } }),
+      ].join('\n') + '\n',
+    )
+    assert.equal(await run(['node', 'c', 'import', 'claude-code', file, '--data', dataDir]), 0)
+    const day = '2026-11-20'
+    const first = (await readFile(join(dataDir, 'events', `${day}.jsonl`), 'utf8')).trim().split('\n')
+    assert.equal(first.length, 2)
+    assert.equal(await run(['node', 'c', 'import', 'claude-code', file, '--data', dataDir]), 0)
+    const second = (await readFile(join(dataDir, 'events', `${day}.jsonl`), 'utf8')).trim().split('\n')
+    assert.equal(second.length, 2, '重复导入不能写重复行')
+  })
+})
