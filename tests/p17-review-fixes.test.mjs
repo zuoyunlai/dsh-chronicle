@@ -342,3 +342,19 @@ test('selectPromptCandidates：候选够多只送 ★>=3，安静的半天回退
   const few = Array.from({ length: 5 }, (_, i) => ({ ref: `s#${i}` }))
   assert.equal(selectPromptCandidates(few, few.map((t) => ({ ref: t.ref, importance: 4 }))).length, 5, '太少就回退全量')
 })
+
+/* ---------- §6.3：end-dating + 反向 supersedes 链 ---------- */
+
+test('applySupersedes：旧事实记 end-dating，新事实记反向 supersedes，页面两处都渲染', async () => {
+  const { applySupersedes } = await import('../lib/supersede.js')
+  const { renderFactPage } = await import('../lib/facts.js')
+  const oldFact = { id: 'decision-旧', kind: 'decision', title: '旧', bornOn: '2026-11-01', status: 'single' }
+  const newFact = { id: 'decision-新', kind: 'decision', title: '新', bornOn: '2026-12-01', status: 'single' }
+  applySupersedes([oldFact, newFact], [{ oldId: 'decision-旧', newId: 'decision-新' }])
+  assert.equal(oldFact.supersededOn, '2026-12-01', '旧结论要带被取代日期')
+  assert.deepEqual(newFact.supersedes, ['decision-旧'], '新结论要带反向链')
+  const page = renderFactPage(oldFact)
+  assert.match(page, /已被取代：`decision-新`（2026-12-01）/)
+  const newer = renderFactPage({ ...newFact, supersededBy: '' })
+  assert.match(newer, /取代了：`decision-旧`/)
+})
