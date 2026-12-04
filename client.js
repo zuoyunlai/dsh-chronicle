@@ -1719,13 +1719,20 @@ window.__ModuleLoader__.load({
         [load, view, query],
       )
 
+      // 标签与正文必须用**同一帧的** locale 取文案（2026-12-04 实机：标签是英文、正文是中文）。
+      // 读者可能是模块级 currentLocale 在首次渲染时还没落到宿主语言（那时 summary 还没到），
+      // 而正文的多数文案在后续渲染才取到中文。这里直接用本帧的 resolvedLocale，不读全局。
+      const tabText = (key) => {
+        const table = resolvedLocale === 'zh' ? I18N.zh : I18N.en
+        return table[key] || I18N.en[key] || key
+      }
       const tabs = [
-        ['recent', T2('recent')],
-        ['search', T2('search')],
-        ['related', T2('related')],
-        ['facts', T2('facts')],
-        ['arcs', T2('arcs')],
-        ['graph', T2('graph')],
+        ['recent', tabText('recent')],
+        ['search', tabText('search')],
+        ['related', tabText('related')],
+        ['facts', tabText('facts')],
+        ['arcs', tabText('arcs')],
+        ['graph', tabText('graph')],
       ]
       const summary = state.summary
       // 「近期」分页：数据早就拿到了（recent 拉 200 条是为了不丢整天），
