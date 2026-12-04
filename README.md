@@ -11,6 +11,8 @@
 
 # 起居注 · dsh-chronicle
 
+**中文** · [English](README.en.md)
+
 每天把你用 DeepSeek Harness 做的事，按重要性收口成一份**可审的决策台账 + Markdown 编年史**：跨会话、带证据、可回溯、可带走。
 
 > **它是什么**：一份替你回答「三个月后还能查出那天为什么那么定」的账本，外加每周一段能直接贴出去的话。
@@ -20,7 +22,7 @@
 
 > **状态：v2.5.2**（定位：可审的决策台账 + 编年史）
 > 采集 → 回捞 → 纲要 → 规则/LLM 打分 → **日结 + 七块** → 周文件 → 按天时间轴 → 实体图与实体页 → 事实库 → 跨天线索 → 规则导出 → 右侧栏面板。
-> 210 条测试全绿。
+> 250 条测试（`npm test`）全绿。
 
 ---
 
@@ -43,9 +45,9 @@
 
 | 层 | 目录 | 内容 |
 |---|---|---|
-| **编年体** | `chronicle/2026-W46.md` | 按周一个文件。每天一块：**日结 + 项目进展 / 结论与决策 / 约定与口径 / 坑与根因 / 被否方案 / 未答问题 / 其余进展** |
+| **编年体** | `chronicle/2026-W46.md` | 按周一个文件。每天一块：**日结 + 项目进展 / 结论与决策 / 约定与口径 / 坑与根因 / 被否方案 / 未答问题 / 其余进展**，外加一行**文件改动**（标题为「改 X」的条目按文件聚合、证据 ref 全量保留，规则档周可省约 19% 体积） |
 | **纪传体**（已冻结） | `entities/`、`graph/` | 实体页与共现图。面板「图谱」保留只读可视化，**不再新投资**——实测 28 个实体页里 20 个是源码文件名，信息增益低于维护成本 |
-| **纪事本末体** | `facts/`、`MEMORY.md` | **不随日期过期**的原子结论：决策 / 约定 / 坑 / 被否方案 / 未答问题。`MEMORY.md` 是索引，先读它再决定打开哪一篇 |
+| **纪事本末体** | `facts/`、`MEMORY.md` | **不随日期过期**的原子结论：决策 / 约定 / 坑 / 被否方案 / 未答问题。`MEMORY.md` 是索引：只列**晋升**过的条目（有判别信号 / 重评条件 / 复现过，或属约定·坑·被否·疑问），其余折叠进文末「流水」，先读它再决定打开哪一篇 |
 
 ### 事实层的两个分区
 
@@ -78,7 +80,7 @@ dsh plugin --profile <你的 profile> add dsh-chronicle
 
 ---
 
-## 工具（10 个）
+## 工具（11 个）
 
 | 工具 | 用途 |
 |---|---|
@@ -89,6 +91,7 @@ dsh plugin --profile <你的 profile> add dsh-chronicle
 | `chronicle_search` | 跨天检索（实体名精确 + IDF 词频 + 单位字回退；图 2 跳与半衰期已砍） |
 | `chronicle_related` | 给一个实体，返回图邻居与相关记录 |
 | `chronicle_facts` | 事实库列举（可按 kind / project / q / scope 过滤） |
+| `chronicle_why` | **取证**：给一个决定或某一天，返回结论/为什么/判别信号 + 证据轮次与该轮之后的工具调用（证据能否回源一并报出） |
 | `chronicle_review` | 该复核的旧结论（单次得出且久未复现，或带重评条件） |
 | `chronicle_export_rules` | 导出可粘进 `AGENTS.md` 的规则段（带 begin/end 标记），并报「相对上次 +N/−M」 |
 | `chronicle_capsule` | 时间胶囊：给未来的自己留一句话 |
@@ -121,7 +124,7 @@ dsh plugin --profile <你的 profile> add dsh-chronicle
 
 | 能力 | 用在哪 |
 |---|---|
-| `tools:register` | 注册 10 个 `chronicle_*` 工具 |
+| `tools:register` | 注册 11 个 `chronicle_*` 工具 |
 | `sessions:read` | 后台回捞读历史会话（只读，不改写任何会话） |
 | `system-prompt:write` | 往系统提示里追加**一行**摘要（见下方披露） |
 | `fs:read` | 读自己的数据目录 |
@@ -142,7 +145,7 @@ dsh plugin --profile <你的 profile> add dsh-chronicle
 
 ### 往你的提示里注入了什么（`dsh.disclosure.systemPrompt`）
 
-常驻**一行**，不超过 `injectBudget` 字符（默认 80）：
+常驻**一行**，不超过 `injectBudget` 字符（默认 140）：
 
 ```
 [chronicle] 今天 12 条 · 一条约定与一个待避的坑
@@ -160,7 +163,7 @@ dsh plugin --profile <你的 profile> add dsh-chronicle
 
 ## 配置
 
-19 项，在「设置 → 插件 → 起居注」里改。常用的：
+20 项，在「设置 → 插件 → 起居注」里改。常用的：
 
 | 键 | 默认 | 说明 |
 |---|---|---|
@@ -168,14 +171,17 @@ dsh plugin --profile <你的 profile> add dsh-chronicle
 | `dataDir` | `$DSH_HOME/dsh-chronicle` | 私有数据；留空即默认 |
 | `tickMinutes` | `5` | 轮询间隔。只判断「该不该收口」 |
 | `importanceFloor` | `3` | 低于这个星级折叠进附录 |
-| `scoring` | `rule` | `rule` 不调模型但没有日结；`llm` 才有日结 |
+| `scoring` | `llm` | 每天一次调用把规则筛出的候选整理成一天（有日结与判别信号）；失败自动退回 `rule`；`rule` 零成本但没有日结 |
 | `gitCommit` | `true` | 收口后对 vault 做本地 commit（**只 commit 不 push**） |
 | `injectLine` | `true` | 是否注入那一行摘要 |
-| `injectBudget` | `80` | 注入行的**字符**上限（含 `[chronicle]` 前缀） |
+| `injectBudget` | `140` | 注入行的**字符**上限（含 `[chronicle]` 前缀） |
+| `injectTtlDays` | `30` | 只注入「最近 N 天还出现过」的事实（复现过的按最后一次复现续期）；`0` = 不限 |
 | `llmTimeout` | `120` | LLM 打分超时（秒）；超时退回规则分，不会卡住收口 |
 | `redact` | `true` | 落盘前脱敏凭据 |
 | `maxEventsPerDay` | `5000` | 单日事件上限，超出会计数并报出 |
 | `entityRule` | `off` | 实体页门槛，默认冻结；`on-hit` / `score` / `always` 可恢复 |
+| `entityMinScore` | `4` | `entityRule=score` 时的门槛（实现按共现度数，不是星级） |
+| `panel` | `true` | 是否注册面板路由；`false` 时面板会显示「已在设置中关闭」 |
 | `uiLocale` | `auto` | 面板语言：`auto` / `zh` / `en` |
 | `weekFile` | `true` | 按周一个文件；关掉退回按天（一年 365 个文件会拖垮 Obsidian） |
 | `includeSubagent` | `false` | 是否收录子代理会话 |

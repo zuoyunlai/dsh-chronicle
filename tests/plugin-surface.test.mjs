@@ -7,11 +7,12 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import * as plugin from '../index.js'
+import { writeFactsIndex } from '../lib/facts.js'
 
 /** 最小 ctx 假件：**不提供 timer**，模拟服务缺失。 */
 function fakeCtx({ withTimer = false, services = {}, injectable = {} } = {}) {
@@ -82,12 +83,15 @@ test('导出齐全', () => {
 test('Config 默认值等于已定稿的决议', () => {
   assert.ok(plugin.Config, 'Config 应当有 schema（仓库内 devDependency 已装）')
   const config = plugin.Config({})
-  assert.equal(Object.keys(config).length, 19, 'C3 收敛：移除 closeAt / followModel / scoringModel 后应为 19 项')
-  assert.equal(config.scoring, 'rule', 'P2 默认必须走规则档，LLM 要显式打开')
+  // 2026-12-04 评审新增 injectTtlDays（注入行 TTL）：19 → 20 项
+  assert.equal(Object.keys(config).length, 20, 'C3 收敛后 19 项 + 2026-12-04 注入 TTL = 20 项')
+  assert.equal(config.scoring, 'llm', '2026-12-04 §5.2-B：默认档改为 llm，rule 保留为降级')
   // closeAt 已移除（方案 B）：收口挂在自然日边界，不再有固定时刻
   assert.equal(config.closeAt, undefined, 'closeAt 应从配置里移除')
   assert.equal(config.uiLocale, 'auto', '界面语言默认跟随宿主')
   assert.equal(config.gitCommit, true)
+  // 2026-12-04 评审：注入行默认 30 天过期（复现过的按最后一次复现续期）
+  assert.equal(config.injectTtlDays, 30)
   // C2（2026-11-13 产品反哺）：纪传体冻结，实体页默认不建（图谱仍写）
   assert.equal(config.entityRule, 'off')
   assert.equal(config.panel, true)
@@ -119,6 +123,7 @@ test('没有 timer 服务时 apply 不抛错，两个工具照常注册', async 
         'chronicle_review',
         'chronicle_search',
         'chronicle_today',
+        'chronicle_why',
       ],
     )
     for (const tool of ctx.registered) {
@@ -136,7 +141,7 @@ test('有 timer 时同样正常（回归两个定时器都装上）', async () =
   await withDirs(async (dataDir, vaultDir) => {
     const ctx = fakeCtx({ withTimer: true })
     assert.doesNotThrow(() => plugin.apply(ctx, plugin.Config({ dataDir, vaultDir })))
-    assert.equal(ctx.registered.length, 10)
+    assert.equal(ctx.registered.length, 11)
   })
 })
 
@@ -191,4 +196,46 @@ test('依赖接线：index.js 必须把 facts/arcs/graph 三个读取器都传�
     const wired = new RegExp(`${key}\\s*[:,]`).test(src)
     assert.ok(wired, `createChronicleApi 缺少 ${key} 接线（面板会显示空数据）`)
   }
+})
+
+test('chronicle_why：决定 → 证据轮次 + 该轮之后的工具调用（2026-12-04 新增）', async () => {
+  await withDirs(async (dataDir, vaultDir) => {
+    await mkdir(join(dataDir, 'events'), { recursive: true })
+    // 用「今天」：boot tick 不会收今天，事实不会被收口流程重算掉
+    const d = new Date()
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const rows = [
+      { v: 1, sid: 's1', seq: 1, ts: `${day}T10:00:00+08:00`, kind: 'user', text: '决定把收口改成跨午夜收昨天', chars: 14 },
+      { v: 1, sid: 's1', seq: 2, ts: `${day}T10:01:00+08:00`, kind: 'tool', tool: 'write', arg: 'E:/x/index.js' },
+      { v: 1, sid: 's1', seq: 3, ts: `${day}T10:02:00+08:00`, kind: 'assistant', text: '已改。' },
+    ]
+    await writeFile(join(dataDir, 'events', `${day}.jsonl`), rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
+    await writeFactsIndex(dataDir, [
+      {
+        id: 'decision-跨午夜收口@p',
+        kind: 'decision',
+        title: '跨午夜收口',
+        statement: '跨过午夜收昨天',
+        rationale: '只有过完一天才有确定答案',
+        project: 'p',
+        workspaces: ['p'],
+        bornOn: day,
+        status: 'single',
+        hits: 0,
+        evidence: ['s1#1'],
+        timeline: [{ day, ref: 's1#1' }],
+      },
+    ])
+    const ctx = fakeCtx({})
+    plugin.apply(ctx, plugin.Config({ dataDir, vaultDir }))
+    const why = ctx.registered.find((tool) => tool.name === 'chronicle_why')
+    assert.ok(why, 'chronicle_why 必须注册')
+    const out = await why.execute({ decision: '跨午夜' })
+    assert.equal(out.found, true)
+    assert.equal(out.fact.title, '跨午夜收口')
+    assert.equal(out.evidence[0].ref, 's1#1')
+    assert.ok(out.evidence[0].tools.some((t) => t.tool === 'write' && t.target === 'index.js'), '证据要带该轮之后的工具调用')
+    const miss = await why.execute({ decision: '不存在的东西' })
+    assert.equal(miss.found, false)
+  })
 })

@@ -1,5 +1,64 @@
 # CHANGELOG
 
+## 未发布 — 2026-12-04 评审修订批
+
+对应 `docs/REVIEW-2026-12-04.md`。**不改版本号、不提交**（按修订流程约定）。
+
+### 安全
+
+- 面板守卫 `isLoopbackHost` / `isLoopbackAddress` 改为精确判定（127.x 四段 + localhost + `[::1]`），修掉 `Host: 127.0.0.1.evil.com` 放行的 DNS rebinding 读取；新增 `Origin` 回环校验。本机实测原来该 Host 返回 200 + 全部事实。
+- `/recent` 只回文件基名，不再回传绝对路径。
+- 脱敏补 6 类形态：`aws_secret_access_key`、腾讯 `AKID…`、`GOCSPX-…`、SendGrid `SG.…`、PGP/EC/DSA 私钥块、Discord token。
+- `git add -A` 改为白名单路径（chronicle / facts / entities / arcs / capsules / graph / MEMORY.md / AGENTS.generated.md / index.md），不再把用户放进 vault 的文件一并提交。
+
+### 数据正确性
+
+- `closeDay` 串行化（`serializeClose`）+ 事实索引读改写串行化（`serializeFacts`）：tick 与手动收口并发不再丢事实。
+- `keepDays` 清理挪到启动收口**之后**（原来先删后收，长假后开机永久缺失且不报）。
+- `closedDays` 与 `closedStamps` 同宽（90 天）；有戳的天不再因列表截断被判「未收口」而每 tick 重收。
+- LLM 超时改用 `withTimeoutAndAbort`：超时 `abort()` 并透传 `signal`，不再留下继续烧 token 的调用。
+- 打分缓存键改为**事件集指纹**（原来规则 ref 集比 LLM ref 集，永不命中 ⇒ 每天重算整周）。
+- 送模型的轮数封顶 200（按规则分取高分轮），超限在结果里留话。
+- 规则档条目补 `project = ws`：周文件 `#项目` 标签、注入 `focusProject`、按项目导出三样恢复。
+- 工具名型标题不进事实层；疑问句标题的「决策」降为 `question`；事实新增 `workspaces`。
+- 注入记账改记 `exposures`，`hits` 只由检索累加（原来 1,744 次 hits 全是注入自计数）。
+- 注入行加 TTL（`injectTtlDays`，默认 30 天）；复现过的按最后一次复现续期。
+
+### 工具与面板
+
+- `chronicle_capsule` 改追加写（并发调用不再只留后一条）。
+- `chronicle_export_rules` 声明 `project` 参数（原来 execute 读它但 schema 不可达）。
+- `config.panel=false` 真正不注册路由。
+- 启动清扫 24 小时前的 `*.tmp-*` 残留。
+- `chronicle_doctor` / `chronicle_ping` 的 output schema 与实际返回对齐；doctor 补 `pendingDropped`、lookback 与 tick 一致（30 天）。
+- 面板：错误态保留时间轴；重试按钮颜色 token 修正；图谱显示「全图 N 个实体，仅显示前 M」；`facts` 端点补 `q`/`scope`。
+- README：`injectBudget` 默认 140、配置 20 项、测试数改为「`npm test`」；`package.json` disclosure 同步。
+- 测试：250 条全绿（原 223 全绿是错误陈述——当时 222 过 1 红；本轮新增 25 条）。
+
+### 取证与身份（第二批）
+
+- 新增工具 `chronicle_why`（11 个工具）：给一个决定或某一天，返回结论/为什么/判别信号 + 证据轮次 + 该轮之后同一会话里的工具调用；证据回不到源会显式报出。
+- 事实 id 加工作区后缀（`kind-slug@workspace`），一次性迁移只处理「恰好一个已知工作区」的旧事实，多工作区不猜；撞车时证据并集合并、旧页归档。
+
+### 面板（第二批）
+
+- i18n：文案表 23 → 88 键（zh/en 键集一致），缺键回落「当前语言 → 英文 → key 名」；用户可见中文残留 0。
+- a11y：可点击行/事实行/线索行改 `role=button` + `tabIndex` + Enter/Space；tab 组 `role=tablist/tab` + `aria-selected`；内容区 `aria-live`；图谱支持 Esc 复位 / `+` `-` 缩放 / 方向键平移；`T.faint` 对比度提到 ≥4.5:1。
+- 性能：近期视图 30 条一页 + 「加载更多」（本地切片，零往返）。
+- 测试 harness 修一处假绿：`useRef` 每次返回新对象，`seq` 竞态守卫永远读到 0；补 8 条异步/交互用例（竞态、超时、500 保留内容、分页零往返、键盘操作、对比度）。
+
+### 文档
+
+- 新增 `README.en.md`（与中文版逐节对齐，含 11 个工具），`package.json files` 收录；README 顶部加语言互链。
+
+### 产物可读性（第三批）
+
+- 周文件：标题「改 X」的条目按天、按文件聚合为一行「文件改动（N）」，**证据 ref 全量保留**；未被任何分区收走的条目改成列表项，不再渲染成与分区同级的 `### ★N`。实测规则档周（W49）体积 −18.6%，LLM 档周（W48，只有 36 条「改 X」）−3.0%。
+- `MEMORY.md`：新增晋升门槛（有判别信号 / 重评条件 / 复现过，或属约定·坑·被否·疑问），其余折叠进文末 `<details>流水`；本机 689 条 → 晋升 166 条，主索引段 96.6 KB → 33.8 KB。流水仍写页、仍在 index.json、仍可检索。
+- 仓库根 `.gitignore` 覆盖运行时产物目录（chronicle/ facts/ entities/ arcs/ capsules/ index/ graph/）。
+- 标题生成：简短输入（「继续」「已经重启」）时优先「工作区 · 动作」，其次才是「改 文件名」——标题说明在做什么，而不是动了哪个文件（§5.2-C）。
+- 默认档改为 `scoring: llm`（§5.2-B，用户 2026-12-04 拍板「可以花调用」）：每天一次调用把规则筛出的候选（★≥3，候选不足 10 轮才回退全量）整理成一天，日结、判别信号、重评条件随之产出；失败自动退回 rule。规则档保留为降级。
+
 ## 2.5.2 — 2026-11-14
 
 **一次性迁移：给「已收口但没记 `closedStamps`」的历史天补上收口基线。**

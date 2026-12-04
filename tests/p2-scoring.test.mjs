@@ -292,7 +292,7 @@ test('收口：LLM 档生效时写进周文件并带上图统计', async () => {
     assert.equal(result.entries, 2)
     assert.ok(result.graph.entities >= 3, `图实体应 ≥3，实际 ${result.graph.entities}`)
     const text = await readFile(result.path, 'utf8')
-    assert.match(text, /### ★4 接入 LLM 打分/)
+    assert.match(text, /- \*\*★4 接入 LLM 打分\*\*/)
     assert.match(text, /entities: \[dsh-chronicle/)
   } finally {
     await rm(dataDir, { recursive: true, force: true })

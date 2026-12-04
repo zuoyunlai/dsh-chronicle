@@ -86,9 +86,9 @@ test('校验器自检：能识别 type 数组与对象 additionalProperties', ()
   assert.ok(problems.some((p) => p.includes('additionalProperties')), '应识别对象型 additionalProperties')
 })
 
-test('10 个工具的 output.schema 全部符合宿主支持的子集', () => {
+test('11 个工具的 output.schema 全部符合宿主支持的子集', () => {
   const names = Object.keys(TOOL_SCHEMAS)
-  assert.equal(names.length, 10, '应该有 10 个工具 schema')
+  assert.equal(names.length, 11, '应该有 11 个工具 schema')
   for (const name of names) {
     const problems = findSchemaViolations(TOOL_SCHEMAS[name], `TOOL_SCHEMAS.${name}`)
     assert.deepEqual(problems, [], `${name} 的 schema 有违规:\n  ` + problems.join('\n  '))
@@ -180,7 +180,7 @@ test('chronicle_ping 的实际输出满足它声明的 schema', async () => {
   }
 })
 
-test('10 个工具的实际输出都满足各自声明的 schema', async () => {
+test('11 个工具的实际输出都满足各自声明的 schema', async () => {
   const plugin = await import('../index.js')
   const tools = new Map()
   const ctx = {
@@ -214,6 +214,7 @@ test('10 个工具的实际输出都满足各自声明的 schema', async () => {
       chronicle_review: {},
       chronicle_export_rules: { write: false },
       chronicle_capsule: { text: '审计回归用的一句' },
+      chronicle_why: { day: '2026-12-01' },
     }
 
     const failures = []

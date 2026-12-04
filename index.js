@@ -14,6 +14,7 @@
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { appendFile } from 'node:fs/promises'
 
 import { dayKey, settledDays, weekId, applyCloseLedger, migrateStamps } from './lib/time.js'
 import { EventBuffer, prepareRow } from './lib/ingest.js'
@@ -22,8 +23,8 @@ import { scoreDayWithLlm } from './lib/llm.js'
 import { buildTurnTextIndex } from './lib/outline.js'
 import { loadEntries, loadEdges, searchEntries, buildInjectLine } from './lib/recall.js'
 import { createChronicleApi, registerChronicleRoutes } from './lib/api.js'
-import { backfillDay, withTimeout } from './lib/backfill.js'
-import { readFacts, bumpFactHits } from './lib/facts.js'
+import { backfillDay, withTimeoutAndAbort } from './lib/backfill.js'
+import { readFacts, bumpFactHits, bumpFactExposures, persistFacts, migrateFactWorkspaceIds, writeFactsIndex } from './lib/facts.js'
 import { bumpEntityHits } from './lib/entitypages.js'
 import { reviewCandidates, renderRulesMarkdown, diffExport } from './lib/rules.js'
 import { readArcs } from './lib/arcs.js'
@@ -41,6 +42,7 @@ import {
   readMaybe,
   eventDayStamps,
   pruneEventDays,
+  sweepTmpFiles,
   ensureDir,
 } from './lib/store.js'
 import { createSerializer } from './lib/serialize.js'
@@ -119,6 +121,14 @@ export const Config = Schema
         .max(400)
         .default(140)
         .description('注入行的字符上限（含 [chronicle] 前缀）。注入规则是**一行一条事实**，不拼接。'),
+      injectTtlDays: Schema.number()
+        .min(0)
+        .max(365)
+        .default(30)
+        .description(
+          '注入行只取「最近 N 天还出现过」的事实（复现过的按最后一次复现续期）；0 = 不限。' +
+            '2026-12-04 评审实测：不带 TTL 时同一条坑被连续注入 21 天、所有工作区都躲不开。',
+        ),
       redact: Schema.boolean()
         .default(true)
         .description('写入磁盘前脱敏（密钥 / 令牌 / 私钥块 / 手机号 / 身份证 / 邮箱）。强烈建议不要关。'),
@@ -141,8 +151,11 @@ export const Config = Schema
             'on-hit = 被召回命中过一次；score = ★≥entityMinScore；always = 全建。',
         ),
       scoring: Schema.string()
-        .default('rule')
-        .description('打分档位：rule = 纯规则（零成本、永远可用）；llm = 让当前模型整理一天（更准，花一次调用，失败自动退回 rule）。'),
+        .default('llm')
+        .description(
+          '打分档位：llm = 每天一次调用把规则筛出的候选整理成真正的一天（有日结、有判别信号/重评条件；失败自动退回 rule）；' +
+            'rule = 纯规则（零成本、永远可用，但没有日结）。2026-12-04 评审 §5.2-B：默认档改为 llm，rule 保留为降级。',
+        ),
       llmTimeout: Schema.number()
         .min(10)
         .max(600)
@@ -392,12 +405,14 @@ export function apply(ctx, config) {
     if (closing) return
     try {
       await flushNow()
-      // 注入记账落盘（D3）：只在 tick/收口这种低频点写，绝不在每次组装提示词时写盘
+      // 注入记账落盘（D3）：只在 tick/收口这种低频点写，绝不在每次组装提示词时写盘。
+      // 记的是 **exposures**（被送进上下文的次数），不是 hits（2026-12-04 评审：
+      // 两者混记时 hits 度量的是「插件开了多久」——本机 1,744 次 hits 全是同一条事实的注入计数）。
       if (pendingInjectRefs.size > 0) {
         const refs = [...pendingInjectRefs]
         pendingInjectRefs.clear()
         try {
-          await bumpFactHits(dataDir, refs, vaultDir)
+          await bumpFactExposures(dataDir, refs, vaultDir)
         } catch {
           /* 记账失败不影响收口 */
         }
@@ -517,26 +532,30 @@ export function apply(ctx, config) {
           reasoningEffort = undefined
         }
 
-        const entries = await withTimeout(
-          scoreDayWithLlm({
-            turns,
-            // **原文索引**：核验根因要用全文，不能用纲要的头 300 字。
-            // 2026-11-11 实测：纲要头的命中率 45%（低于 50% 阈值）⇒ 根因被误判「原文无据」；
-            // 原文 1038 字里「手写知识命中时会把手册挡掉」写得清清楚楚。
-            // 上一版 v2.2.2 改错了地方（close.js 里根本没有 scoreDayWithLlm 调用，
-            // 替换静默失败），所以一直没生效。
-            textByRef: textByRef || buildTurnTextIndex(rows),
-            llm,
-            provider: target.provider,
-            model: target.model,
-            // 预算按轮数给：8000 是写死的，42 轮时不够（实测输出被 maxTokens 截断，
-            // 整天的内容全丢退回规则分）。每轮约需 150–250 token 输出 + 思考开销。
-            maxTokens: Math.min(32000, 8000 + turns.length * 350),
-            reasoningEffort,
-          }),
-          // 打分必须有时限：原来直接 await，provider 挂起时 closing=true 会永久卡住收口，
-          // 之后所有天的收口都进不来（2026-11-13 审计 P1-7）。
-          Math.max(10, Number(config.llmTimeout) || 120) * 1000,
+        // 超时必须**取消**调用，不是「不再等它」（2026-12-04 评审 P1）：
+        // 原来只 race 不 abort，provider 挂起时 120 秒后收口退回规则分，但那条流还在跑、还在烧 token，
+        // 下一个 tick 重试再起一条。signal 透传给 llm.stream，超时即停。
+        const ms = Math.max(10, Number(config.llmTimeout) || 120) * 1000
+        const entries = await withTimeoutAndAbort(
+          (signal) =>
+            scoreDayWithLlm({
+              turns,
+              textByRef: textByRef || buildTurnTextIndex(rows),
+              // **原文索引**：核验根因要用全文，不能用纲要的头 300 字。
+              // 2026-11-11 实测：纲要头的命中率 45%（低于 50% 阈值）⇒ 根因被误判「原文无据」；
+              // 原文 1038 字里「手写知识命中时会把手册挡掉」写得清清楚楚。
+              // 上一版 v2.2.2 改错了地方（close.js 里根本没有 scoreDayWithLlm 调用，
+              // 替换静默失败），所以一直没生效。
+              llm,
+              provider: target.provider,
+              model: target.model,
+              // 预算按轮数给：8000 是写死的，42 轮时不够（实测输出被 maxTokens 截断，
+              // 整天的内容全丢退回规则分）。每轮约需 150–250 token 输出 + 思考开销。
+              maxTokens: Math.min(32000, 8000 + turns.length * 350),
+              reasoningEffort,
+              signal,
+            }),
+          ms,
           'llm 打分',
         )
         llmError = ''
@@ -869,7 +888,10 @@ export function apply(ctx, config) {
             // 预算单位统一为**字符**（2026-11-13 审计 P1-6：原来乘 2 变成 160，
             // 而 disclosure 写的是 80；Schema 又写成 token —— 三套口径）
             budgetChars: Math.max(20, config.injectBudget),
+            // 过期的事实不再注入（默认 30 天；复现过按最后一次复现续期）
+            ttlDays: Math.max(0, Number(config.injectTtlDays) || 0),
             // 让注入行与「最近在做的事」相关：取语料里最新条目的项目
+            // （规则档从 2026-12-04 起也写 project = 工作区名，这里不再是空串）
             focusProject: entries.length > 0 ? String(entries[entries.length - 1].project || '') : '',
             onPick: (fact) => {
               injectRefs = Array.isArray(fact.evidence) ? fact.evidence.slice(0, 4) : []
@@ -950,6 +972,13 @@ export function apply(ctx, config) {
     // 再注册一遍会撞「Duplicate (kind, path)」并把 ok 覆写成 false
     // （2026-11-09 实测：状态显示「未注册（registered）」）。
     if (routeReport.ok) return () => {}
+    // panel=false 时**不注册**任何路由（2026-12-04 评审 P1）：这个键原来全包无人消费，
+    // 用户为了隐私把它关掉，路由照开。现在 ping 会报 reason=panel-disabled。
+    if (config.panel === false) {
+      routeReport.reason = 'panel-disabled'
+      routeReport.ok = false
+      return () => {}
+    }
     if (!webServer || typeof webServer.register !== 'function') {
       routeReport.reason = 'webServer-invalid'
       routeReport.ok = false
@@ -1258,7 +1287,12 @@ export function apply(ctx, config) {
         '可直接粘进 AGENTS.md 或技能文件。write=true 时同时写进 vault/AGENTS.generated.md。',
       parameters: {
         type: 'object',
-        properties: { write: { type: 'boolean', description: '是否落盘到 vault/AGENTS.generated.md' } },
+        properties: {
+          write: { type: 'boolean', description: '是否落盘到 vault/AGENTS.generated.md' },
+          // 2026-12-04 评审：execute 一直在读 args.project，但参数没声明（additionalProperties:false）
+          // ⇒ README 承诺的「按项目导出」从工具侧永远不可达
+          project: { type: 'string', description: '只导出某个项目的规则；留空 = 全部' },
+        },
         additionalProperties: false,
       },
       output: {
@@ -1319,6 +1353,153 @@ export function apply(ctx, config) {
     }),
   )
 
+  /* ---------- 取证：一个决定 → 它当时的证据（2026-12-04 评审 §6.1） ---------- */
+
+  /**
+   * 决定 → 证据链。这是「本插件唯一无法被记忆层/可观测层替代的动作」：
+   * 记忆层只有结论、trace 层没有「人为什么这么定」，ADR 靠手写。
+   * 这里把三者接起来：事实（结论/为什么/判别信号）+ 原始轮次（可回源）+ 该轮之后的工具调用。
+   */
+  ctx.effect(() =>
+    ctx.tools.register({
+      name: 'chronicle_why',
+      description:
+        '起居注取证：给一个决定（事实 id 或标题片段）或某一天，返回「决定了什么 / 为什么 / 被否方案 / 判别信号 / 证据链（原文轮次 + 该轮之后的工具调用）」以及证据是否还能回源。只读。',
+      parameters: {
+        type: 'object',
+        properties: {
+          decision: { type: 'string', description: '事实 id（如 decision-插件命名起居注）或标题片段' },
+          day: { type: 'string', description: 'YYYY-MM-DD：不给 decision 时列这一天的条目证据' },
+          limit: { type: 'number', description: '最多返回几条证据，默认 6' },
+        },
+        additionalProperties: false,
+      },
+      output: {
+        schema: TOOL_SCHEMAS.chronicle_why,
+        render(_args, value) {
+          if (!value.found) return [{ type: 'text', text: `${value.day || value.query}：${value.note}` }]
+          const fact = value.fact || {}
+          if (!fact.title) {
+            // 按天取证：没有具体决定，列当天证据
+            const head = `${value.day}：${value.evidence.length} 条证据`
+            const lines = [head]
+            for (const item of value.evidence) {
+              lines.push(`- ${item.day || ''} · ${item.title}${item.claim ? ` — ${item.claim}` : ''} · \`${item.ref}\``)
+            }
+            return [{ type: 'text', text: lines.join('\n') }]
+          }
+          const lines = [`${fact.kind} · ${fact.status} · ${fact.project} · ${fact.bornOn}`, `# ${fact.title}`]
+          if (fact.statement) lines.push(`结论：${fact.statement}`)
+          if (fact.rationale) lines.push(`为什么：${fact.rationale}`)
+          if (fact.detector) lines.push(`判别信号：${fact.detector}`)
+          if (fact.expiresWhen) lines.push(`何时重评：${fact.expiresWhen}`)
+          lines.push(`工作区：${(fact.workspaces || []).join(' · ') || fact.project}`)
+          if (value.evidence.length === 0) lines.push('（没有可回源的证据轮次）')
+          for (const item of value.evidence) {
+            lines.push(
+              `- ${item.day} · ${item.title}` +
+                (item.claim ? ` — ${item.claim}` : '') +
+                ` · \`${item.ref}\`` +
+                (item.tools && item.tools.length > 0 ? ` · 工具：${item.tools.map((t) => t.tool + (t.target ? `(${t.target})` : '')).join(', ')}` : ''),
+            )
+          }
+          if (value.missing.length > 0) lines.push(`⚠ 回不到源：${value.missing.join('、')}`)
+          return [{ type: 'text', text: lines.join('\n') }]
+        },
+      },
+      async execute(args) {
+        const query = String(args?.decision || '').trim()
+        const day = /^\d{4}-\d{2}-\d{2}$/.test(String(args?.day || '')) ? String(args.day) : ''
+        if (!query && !day) throw new Error('需要 decision 或 day')
+        const limit = Math.max(1, Math.min(20, Number(args?.limit) || 6))
+        const facts = await readFacts(dataDir)
+        const fact = query ? facts.find((item) => item.id === query) || facts.find((item) => String(item.title).includes(query)) : null
+        const entries = await loadEntries(dataDir)
+        if (query && !fact) {
+          return { found: false, query, day, evidence: [], missing: [], note: '没有匹配的事实（先用 chronicle_facts 列出来）' }
+        }
+
+        const refs = fact ? (fact.evidence || []).slice(0, limit) : []
+        const byRef = new Map(entries.map((entry) => [entry.ref, entry]))
+        // 证据 ref → 天：优先事实的 timeline（它按天记过），其次语料条目
+        const refDay = new Map((fact?.timeline || []).map((item) => [item.ref, item.day]))
+        const evidence = []
+        const missing = []
+        for (const ref of refs) {
+          const entry = byRef.get(ref)
+          let dayOfRef = entry ? entry.day : refDay.get(ref) || fact.bornOn || ''
+          let title = entry ? entry.title : ''
+          let claim = entry ? entry.claim || '' : ''
+          if (!entry && dayOfRef) {
+            // 语料镜像里没有（那一周的 index.json 被清掉/还没生成）⇒ 直接从事件流取回原文轮次
+            try {
+              const { rows } = await readEvents(dataDir, dayOfRef)
+              const seq = Number(String(ref).split('#')[1]) || 0
+              const sid = String(ref).split('#')[0]
+              const row = rows.find((item) => item.sid === sid && Number(item.seq) === seq)
+              if (row) {
+                title = String(row.text || '').replace(/\s+/g, ' ').slice(0, 48) || `（${row.kind} 事件）`
+                claim = String(row.text || '').slice(0, 120)
+              }
+            } catch {
+              /* 读不到就按缺失处理 */
+            }
+          }
+          if (!title && !dayOfRef) {
+            missing.push(ref)
+            continue
+          }
+          // 该轮之后同一会话里的工具调用（最多 40 个事件），用来回答「这个决定是怎么落地的」
+          let tools = []
+          try {
+            if (dayOfRef) {
+              const { rows } = await readEvents(dataDir, dayOfRef)
+              const seq = Number(String(ref).split('#')[1]) || 0
+              const sid = String(ref).split('#')[0]
+              tools = rows
+                .filter((row) => row.sid === sid && Number(row.seq) >= seq && Number(row.seq) <= seq + 40 && row.kind === 'tool')
+                .slice(0, 4)
+                .map((row) => ({ tool: String(row.tool || ''), target: String(row.arg || row.path || '').split(/[\\/]/).pop() }))
+            }
+          } catch {
+            tools = []
+          }
+          evidence.push({ ref, day: dayOfRef, title: title || ref, claim, importance: entry?.importance || 1, tools })
+        }
+        if (!fact && day) {
+          for (const entry of entries.filter((item) => item.day === day).sort((a, b) => (b.importance || 1) - (a.importance || 1)).slice(0, limit)) {
+            evidence.push({ ref: entry.ref, day: entry.day, title: entry.title, claim: entry.claim || '', importance: entry.importance || 1, tools: [] })
+          }
+        }
+        return {
+          found: true,
+          query,
+          day,
+          fact: fact
+            ? {
+                id: fact.id,
+                kind: fact.kind,
+                title: fact.title,
+                statement: fact.statement || '',
+                rationale: fact.rationale || '',
+                detector: fact.detector || '',
+                expiresWhen: fact.expiresWhen || '',
+                status: fact.status || '',
+                project: fact.project || '',
+                workspaces: Array.isArray(fact.workspaces) ? fact.workspaces : [],
+                bornOn: fact.bornOn || '',
+                supersededBy: fact.supersededBy || '',
+              }
+            : {},
+          evidence,
+          missing,
+          stale: Boolean(fact && fact.evidenceStale),
+          note: fact ? '' : `按天列证据（${day}）`,
+        }
+      },
+    }),
+  )
+
   ctx.effect(() =>
     ctx.tools.register({
       name: 'chronicle_capsule',
@@ -1341,8 +1522,11 @@ export function apply(ctx, config) {
         const day = dayKey(Date.now())
         const year = day.slice(0, 4)
         const path = join(vaultDir, 'capsules', `${year}.md`)
-        const existing = (await readMaybe(path)) || `# 时间胶囊 ${year}\n`
-        await writeAtomic(path, `${existing}${existing.endsWith('\n') ? '' : '\n'}- **${day}** ${text}\n`)
+        // 追加写，不再「读全文 → 改 → 整文件重写」（2026-12-04 评审 P2：两次并发调用只留后一条）。
+        // 首次创建时先原子写表头；之后每次只 append 一行，单次 appendFile 对短行是原子的。
+        await ensureDir(join(vaultDir, 'capsules'))
+        if (!(await readMaybe(path))) await writeAtomic(path, `# 时间胶囊 ${year}\n`)
+        await appendFile(path, `- **${day}** ${text.replace(/\r?\n/g, ' ')}\n`, 'utf8')
         return { day, path }
       },
     }),
@@ -1361,18 +1545,12 @@ export function apply(ctx, config) {
     try {
       await ensureVault(vaultDir)
       if (disposed) return
-      // keepDays：清理过期事件文件（0 = 永不清理，默认）。启动时做一次即可，
-      // 误差不超过一天；清掉的每天会记进 state.prunedDays 供 ping 报出。
+      // 清掉被杀进程留下的临时文件（只动 24 小时前的）
       try {
-        const removed = await pruneEventDays(dataDir, Number(config.keepDays) || 0)
-        if (removed.length > 0) {
-          const s = await getState()
-          s.prunedDays = [...new Set([...(s.prunedDays || []), ...removed])].sort().slice(-30)
-          s.lastPruneAt = Date.now()
-          await writeState(dataDir, s)
-        }
-      } catch (error) {
-        lastError = String(error?.message || error).slice(0, 300)
+        const removed = await sweepTmpFiles(dataDir)
+        if (removed.length > 0) lastError = `已清理残留临时文件 ${removed.length} 个：${removed.slice(0, 3).join(', ')}`
+      } catch {
+        /* 清扫失败不影响启动 */
       }
       if (disposed) return
       // 一次性迁移（2026-11-14）：v2.4.2 之前手动收口不写 closedStamps，
@@ -1387,11 +1565,51 @@ export function apply(ctx, config) {
         lastError = String(error?.message || error).slice(0, 300)
       }
       if (disposed) return
+      // 事实 id 加工作区（2026-12-04 评审 §5.2-A，一次性）：老 id 只按标题对齐，
+      // 同一句话在不同项目里会互相覆盖（本机实测 26 条事实跨 ≥2 工作区）。
+      // 只迁移恰好一个已知工作区的事实；多工作区的历史事实保持原 id（不猜）。
+      try {
+        const s = await getState()
+        if (!s.factsIdMigration) {
+          const before = await readFacts(dataDir)
+          const { facts: migrated, renamed, merged } = migrateFactWorkspaceIds(before)
+          if (renamed > 0 || merged > 0) {
+            await writeFactsIndex(dataDir, migrated)
+            // 重写页面/MEMORY.md，并把旧 id 的孤儿页归档到 facts/_superseded/
+            await persistFacts({ dataDir, vaultDir, incoming: [], generatedAt: new Date().toISOString() })
+          }
+          s.factsIdMigration = 1
+          s.factsIdMigratedAt = Date.now()
+          s.factsIdRenamed = renamed
+          s.factsIdMerged = merged
+          await writeState(dataDir, s)
+        }
+      } catch (error) {
+        lastError = String(error?.message || error).slice(0, 300)
+      }
+      if (disposed) return
       await flushNow()
       if (disposed) return
       // 启动即开始后台回捞（不 await）：165 个候选要分很多批，不能挡启动
-      void backfillLoop(dayKey(Date.now()))
+      // 不 await：后台回捞失败（目录被删、宿主卸载）不能变成未处理的 rejection
+      void backfillLoop(dayKey(Date.now())).catch(() => {})
       await runTick('boot')
+      if (disposed) return
+      // keepDays 清理必须在收口**之后**（2026-12-04 评审 P0）：原来先删后收，
+      // 长假后开机时 keepDays=30 会把还没来得及收口的那几天先删掉 ——
+      // 它们既不进产物、也不进 dropped / catchUpDropped，从此永久缺失且无人报出。
+      // （0 = 永不清理，默认）。清掉的每天记进 state.prunedDays 供 ping 报出。
+      try {
+        const removed = await pruneEventDays(dataDir, Number(config.keepDays) || 0)
+        if (removed.length > 0) {
+          const s = await getState()
+          s.prunedDays = [...new Set([...(s.prunedDays || []), ...removed])].sort().slice(-30)
+          s.lastPruneAt = Date.now()
+          await writeState(dataDir, s)
+        }
+      } catch (error) {
+        lastError = String(error?.message || error).slice(0, 300)
+      }
       if (disposed) return
       await refreshCorpus()
     } catch (error) {

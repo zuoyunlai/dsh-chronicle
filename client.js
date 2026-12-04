@@ -1,7 +1,7 @@
 /**
  * dsh-chronicle · 起居注 —— Client 半边（右侧栏面板）
  *
- * 三个视图共用 Host 的只读 JSON API（`/chronicle/api/*`）。
+ * 六个视图共用 Host 的只读 JSON API（`/chronicle/api/*`）。
  * 面板只读：没有编辑、没有删除、没有收口按钮（规划 §11.5）。
  *
  * v0.5.1 修了两处**接口形状猜错**（不是逻辑错）：
@@ -29,34 +29,184 @@ window.__ModuleLoader__.load({
      */
     const I18N = {
       zh: {
-        recent: '近期', search: '检索', related: '关联', facts: '事实', arcs: '线索', graph: '图谱',
-        loading: '读取中…', loadingGraph: '载入中…',
+        recent: '近期',
+        search: '检索',
+        related: '关联',
+        facts: '事实',
+        arcs: '线索',
+        graph: '图谱',
+        loading: '读取中…',
+        loadingGraph: '载入中…',
         emptyGraph: '还没有实体：收口一次之后才会有图。',
         emptyFacts: '事实库还是空的：收口一次之后才会产出。',
         emptyArcs: '还没有跨天线索：同一件事至少要在两天里出现过。',
-        emptyRecent: '还没有记录。', emptySearch: '没命中。换个词，或先收口几天。',
+        emptyRecent: '还没有记录。',
+        emptySearch: '没命中。换个词，或先收口几天。',
         factsHint: '不随日期过期的结论：约定 / 决策 / 坑（含判别信号）',
         arcsHint: '同一件事被追了几天',
         graphHint: '实体关系图：谁和谁一起出现',
-        legend: '绿=结论与坑 · 黄=项目 · 褐=文件',
         hint: '滚轮缩放 / 拖背景平移 / 拖节点 / 双击复位',
-        focus: '聚焦：', clear: '清除', error: '起居注面板出错：', retry: '重试',
+        focus: '聚焦：',
+        clear: '清除',
+        error: '起居注面板出错：',
+        retry: '重试',
         title: '起居注',
+        secProjects: '项目进展',
+        secDecisions: '结论与决策',
+        secConventions: '约定与口径',
+        secPitfalls: '坑与根因',
+        secRejected: '被否方案',
+        secQuestions: '未答问题',
+        secThreads: '其余进展',
+        wdSun: '周日',
+        wdMon: '周一',
+        wdTue: '周二',
+        wdWed: '周三',
+        wdThu: '周四',
+        wdFri: '周五',
+        wdSat: '周六',
+        kindDecision: '决策',
+        kindConvention: '约定',
+        kindPitfall: '坑',
+        kindRejected: '被否',
+        kindQuestion: '疑问',
+        stSuperseded: '已推翻',
+        stRepeated: '复现',
+        stSingle: '单次',
+        untitled: '(无标题)',
+        basisLabel: '依据：',
+        locateInGraph: '在关系图里定位',
+        importanceTitle: '重要度 {0}/5',
+        degrees: '度数 {0}',
+        hitsLabel: '命中 {0}',
+        nodesEdges: '{0} 节点 / {1} 边',
+        graphTruncated: '（全图 {0} 个实体，仅显示度数前 {1}）',
+        legendFact: '绿=结论与坑',
+        legendProject: '黄=项目',
+        legendFile: '褐=文件',
+        clearFocus: '取消聚焦',
+        graphAria: '实体关系图：方向键平移、加减号缩放、Esc 复位',
+        chartFactsHead: '事实构成 · {0} 条',
+        gapLabel: '缺口 {0}',
+        noGap: '无缺口',
+        vizNoDebt: '无认知债：{0} 条事实都带判别信号或重评条件',
+        vizDebt: '{0} 条认知债（{1}%）',
+        vizDebtQuestion: '，其中 {0} 条是悬而未决的疑问',
+        dailyBarsHead: '近 {0} 天 · {1} 条',
+        droppedLabel: '丢弃 {0}',
+        dayBarTitle: '{0} · {1} 条',
+        dayCount: '{0} 条',
+        arcChartHead: '跨天线索 · {0}{1}',
+        arcRestLabel: '还有 {0} 条未显示',
+        arcSpanDays: '跨 {0} 天',
+        noDaySummary: '这一天还没有日结（用 llm 档收口那天即可生成）',
+        hintSearch: '在上面的框里输入关键词后回车。',
+        hintRelated: '在上面的框里输入一个实体名后回车。',
+        digestTitle: '近 7 天摘要',
+        copy: '复制',
+        copied: '已复制',
+        copyFailed: '复制失败',
+        digestHeader: '近 {0} 天 · 共 {1} 条记录',
+        digestDay: '（{0} 条）',
+        summaryStats: '共 {0} 条 · {1} 条边 · 今日 {2} 条',
+        searchPlaceholder: '关键词 / 实体 / 一句话',
+        relatedPlaceholder: '实体名，如 dsh-chronicle',
+        searchAction: '查',
+        readFailed: '读不到数据：',
+        loadMore: '加载更多',
+        emptyRecentWithCount: '还没有记录（{0} 条）。说一句「收口今天」，或等收口时刻。',
+        errNotJson: '返回的不是 JSON：{0}',
+        errTimeout: '请求超时（{0}）：{1}',
       },
       en: {
-        recent: 'Recent', search: 'Search', related: 'Related', facts: 'Facts', arcs: 'Threads', graph: 'Graph',
-        loading: 'Loading…', loadingGraph: 'Loading…',
+        recent: 'Recent',
+        search: 'Search',
+        related: 'Related',
+        facts: 'Facts',
+        arcs: 'Threads',
+        graph: 'Graph',
+        loading: 'Loading…',
+        loadingGraph: 'Loading…',
         emptyGraph: 'No entities yet — close a day first.',
         emptyFacts: 'Fact library is empty — close a day first.',
         emptyArcs: 'No cross-day threads yet — a thread needs at least two days.',
-        emptyRecent: 'Nothing recorded yet.', emptySearch: 'No hit. Try other words, or close a few days first.',
+        emptyRecent: 'Nothing recorded yet.',
+        emptySearch: 'No hit. Try other words, or close a few days first.',
         factsHint: 'Conclusions that do not expire: conventions / decisions / pitfalls',
         arcsHint: 'Things that took several days',
         graphHint: 'Entity graph: what shows up together',
-        legend: 'green=conclusions · amber=projects · brown=files',
         hint: 'wheel=zoom · drag=pan · drag node · double-click=reset',
-        focus: 'Focus: ', clear: 'clear', error: 'Chronicle panel error: ', retry: 'Retry',
+        focus: 'Focus: ',
+        clear: 'clear',
+        error: 'Chronicle panel error: ',
+        retry: 'Retry',
         title: 'Chronicle',
+        secProjects: 'Project progress',
+        secDecisions: 'Conclusions & decisions',
+        secConventions: 'Conventions',
+        secPitfalls: 'Pitfalls & causes',
+        secRejected: 'Rejected options',
+        secQuestions: 'Open questions',
+        secThreads: 'Other progress',
+        wdSun: 'Sun',
+        wdMon: 'Mon',
+        wdTue: 'Tue',
+        wdWed: 'Wed',
+        wdThu: 'Thu',
+        wdFri: 'Fri',
+        wdSat: 'Sat',
+        kindDecision: 'decision',
+        kindConvention: 'convention',
+        kindPitfall: 'pitfall',
+        kindRejected: 'rejected',
+        kindQuestion: 'question',
+        stSuperseded: 'superseded',
+        stRepeated: 'repeated',
+        stSingle: 'single',
+        untitled: '(untitled)',
+        basisLabel: 'Basis: ',
+        locateInGraph: 'Locate in graph',
+        importanceTitle: 'Importance {0}/5',
+        degrees: 'degree {0}',
+        hitsLabel: 'hits {0}',
+        nodesEdges: '{0} nodes / {1} edges',
+        graphTruncated: ' (of {0} entities, top {1} by degree shown)',
+        legendFact: 'green=conclusions',
+        legendProject: 'amber=projects',
+        legendFile: 'brown=files',
+        clearFocus: 'clear focus',
+        graphAria: 'Entity graph: arrow keys pan, plus/minus zoom, Esc resets',
+        chartFactsHead: 'Fact composition · {0} items',
+        gapLabel: 'gap {0}',
+        noGap: 'no gap',
+        vizNoDebt: 'no cognitive debt: all {0} facts carry a detector or an expiry condition',
+        vizDebt: '{0} open item(s) ({1}%)',
+        vizDebtQuestion: '; {0} of them are still open questions',
+        dailyBarsHead: 'Last {0} days · {1} items',
+        droppedLabel: 'dropped {0}',
+        dayBarTitle: '{0} · {1} items',
+        dayCount: '{0} items',
+        arcChartHead: 'Cross-day threads · {0}{1}',
+        arcRestLabel: '{0} more not shown',
+        arcSpanDays: 'across {0} days',
+        noDaySummary: 'No day summary yet — close that day with the llm tier to generate one.',
+        hintSearch: 'Type a keyword above and press Enter.',
+        hintRelated: 'Type an entity name above and press Enter.',
+        digestTitle: 'Last 7 days digest',
+        copy: 'Copy',
+        copied: 'Copied',
+        copyFailed: 'Copy failed',
+        digestHeader: 'Last {0} days · {1} records',
+        digestDay: ' ({0} items)',
+        summaryStats: '{0} items · {1} edges · {2} today',
+        searchPlaceholder: 'Keyword / entity / sentence',
+        relatedPlaceholder: 'Entity name, e.g. dsh-chronicle',
+        searchAction: 'Go',
+        readFailed: 'Cannot load data: ',
+        loadMore: 'Load more',
+        emptyRecentWithCount: 'Nothing recorded yet ({0} items). Say "close today", or wait for the close timer.',
+        errNotJson: 'Response is not JSON: {0}',
+        errTimeout: 'Request timed out ({0}): {1}',
       },
     }
     /**
@@ -109,7 +259,34 @@ window.__ModuleLoader__.load({
     }
 
     const isZh = () => currentLocale === 'zh'
-    const T2 = (key) => (currentLocale === 'zh' ? I18N.zh : I18N.en)[key] || key
+    /**
+     * 取一条文案。
+     *
+     * 缺 key 时的回落链：当前语言 → 英文 → key 名。
+     * 为什么中间要插英文：中文表漏一个键时，英文界面至少还是英文；
+     * 直接回落 key 名会在界面上露出 `secPitfalls` 这种内部标识（比缺字更难看，
+     * 而且英文界面里冒出中文同样不可接受）。
+     */
+    const T2 = (key) => {
+      const table = currentLocale === 'zh' ? I18N.zh : I18N.en
+      const hit = table[key]
+      if (hit) return hit
+      const fallback = I18N.en[key]
+      return fallback || key
+    }
+    /**
+     * 带占位符的文案：`tf('nodesEdges', 12, 30)` → `12 节点 / 30 边`。
+     *
+     * 占位符是 `{0}` `{1}`…（数字在串里，不在 key 名里 —— 键集校验只认纯字母 key）。
+     * 用 split/join 而不是 new RegExp：文案里的 `$` `/` 之类不会被当成语法。
+     */
+    const tf = (key, ...vars) => {
+      let out = T2(key)
+      for (let i = 0; i < vars.length; i += 1) {
+        out = out.split('{' + i + '}').join(String(vars[i]))
+      }
+      return out
+    }
     const VERSION = '2.5.2'
     const KIND = 'chronicle'
 
@@ -160,7 +337,17 @@ window.__ModuleLoader__.load({
     const T = {
       fg: 'var(--dsw-alias-label-primary, #e8eaed)',
       dim: 'var(--dsw-alias-label-secondary, rgba(232,234,237,.62))',
-      faint: 'var(--dsw-alias-label-tertiary, rgba(232,234,237,.42))',
+      /**
+       * 三级文字。
+       *
+       * 2026-12-04 评审 C5：原来 fallback 是 `rgba(232,234,237,.42)`，
+       * 叠在深色底（#1e1e1e）上合成约 #737373，对比度 ~3.7:1，达不到 AA 的 4.5:1。
+       * 这些字正是「时间戳 / 条数 / 图例」这类小字，恰恰最需要对比度。
+       * 改成实色 #9aa0a6：对 #1a1a1a–#2b2b2b 这一段常见深色底的对比度都在 5.0:1 以上
+       * （实色不随底色漂移，比再调一次 alpha 更可控），同时仍比 fg 暗、保持层级。
+       * 宿主给了 --dsw-alias-label-tertiary 时以宿主为准（那套是宿主自己标定过的）。
+       */
+      faint: 'var(--dsw-alias-label-tertiary, #9aa0a6)',
       line: 'var(--dsw-alias-border-l1, rgba(127,127,127,.2))',
       surface: 'var(--dsw-alias-bg-layer-1, transparent)',
       chip: 'var(--dsw-alias-bg-layer-2, rgba(127,127,127,.14))',
@@ -187,22 +374,49 @@ window.__ModuleLoader__.load({
           return JSON.parse(text)
         } catch {
           // 落到 SPA fallback 会拿回 HTML —— 这里把证据留着，便于下次一眼定位
-          throw new Error('返回的不是 JSON：' + text.slice(0, 80).replace(/\s+/g, ' '))
+          throw new Error(tf('errNotJson', text.slice(0, 80).replace(/\s+/g, ' ')))
         }
       } catch (error) {
-        if (error && error.name === 'AbortError') throw new Error('请求超时（' + timeoutMs + 'ms）：' + path)
+        if (error && error.name === 'AbortError') throw new Error(tf('errTimeout', timeoutMs + 'ms', path))
         throw error
       } finally {
         if (timer) clearTimeout(timer)
       }
     }
 
+    /**
+     * 键盘可达的「可点击块」属性。
+     *
+     * 为什么不用真的 <button>：这些行里嵌了可换行正文、徽标与星标，
+     * 原生 button 会把它们压成一行并套上浏览器默认样式，视觉要整套重做。
+     * role="button" + tabIndex + Enter/Space 是 WAI-ARIA 允许的等价做法，
+     * 但三件套少一样就等于「鼠标能用、键盘不能用」，所以集中在这里生成，
+     * 免得某个行忘了补 keydown。
+     */
+    function clickable(onActivate, extra) {
+      return {
+        role: 'button',
+        tabIndex: 0,
+        onClick: onActivate,
+        onKeyDown: (event) => {
+          if (!event) return
+          const key = event.key
+          if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
+            if (typeof event.preventDefault === 'function') event.preventDefault()
+            onActivate(event)
+          }
+        },
+        ...(extra || {}),
+      }
+    }
+
     function Row({ entry }) {
       const [open, setOpen] = useState(false)
+      const is = open ? 'true' : 'false'
       return h(
         'div',
         {
-          onClick: () => setOpen(!open),
+          ...clickable(() => setOpen(!open), { 'aria-expanded': is }),
           style: { padding: '8px 2px', borderBottom: '1px solid ' + T.line, cursor: 'pointer' },
         },
         h(
@@ -211,7 +425,7 @@ window.__ModuleLoader__.load({
           h(
             'span',
             {
-              title: '重要度 ' + (entry.importance || 1) + '/5',
+              title: tf('importanceTitle', entry.importance || 1),
               style: { color: entry.importance >= 4 ? T.warn : T.accent, fontSize: 11, flex: '0 0 auto', letterSpacing: 1 },
             },
             '★'.repeat(Math.max(1, Math.min(5, Math.round(Number(entry.importance) || 1)))),
@@ -232,7 +446,7 @@ window.__ModuleLoader__.load({
                 '#' + entry.project,
               )
             : null,
-          h('span', { style: { color: T.fg, fontSize: 13, lineHeight: 1.45, flex: 1, minWidth: 0 } }, entry.title || '(无标题)'),
+          h('span', { style: { color: T.fg, fontSize: 13, lineHeight: 1.45, flex: 1, minWidth: 0 } }, entry.title || T2('untitled')),
         ),
         entry.claim
           ? h(
@@ -261,20 +475,30 @@ window.__ModuleLoader__.load({
             (entry.ref || ''),
         ),
         open && entry.basis
-          ? h('div', { style: { color: T.dim, fontSize: 12, marginTop: 4, lineHeight: 1.5 } }, '依据：' + entry.basis)
+          ? h('div', { style: { color: T.dim, fontSize: 12, marginTop: 4, lineHeight: 1.5 } }, T2('basisLabel') + entry.basis)
           : null,
       )
     }
 
+    /** 事实类型 → 文案键。另存一张表：渲染里再建对象字面量会被每行重建一次。 */
+    const FACT_KIND_KEYS = {
+      decision: 'kindDecision',
+      convention: 'kindConvention',
+      pitfall: 'kindPitfall',
+      rejected: 'kindRejected',
+      question: 'kindQuestion',
+    }
+
     /** 事实行：类型徽标 + 标题 + 项目 + 状态 + 命中数。 */
     function FactRow({ fact, onSelect, highlight }) {
-      const badge = { decision: '决策', convention: '约定', pitfall: '坑', rejected: '被否', question: '疑问' }[fact.kind] || fact.kind
-      const stateText = fact.status === 'superseded' ? '已推翻' : fact.status === 'repeated' ? '复现' : '单次'
+      const kindKey = FACT_KIND_KEYS[fact.kind]
+      const badge = kindKey ? T2(kindKey) : String(fact.kind || '')
+      const stateText =
+        fact.status === 'superseded' ? T2('stSuperseded') : fact.status === 'repeated' ? T2('stRepeated') : T2('stSingle')
       return h(
         'div',
         {
-          onClick: onSelect ? () => onSelect(fact.title) : undefined,
-          title: onSelect ? '在关系图里定位' : undefined,
+          ...(onSelect ? clickable(() => onSelect(fact.title), { title: T2('locateInGraph') }) : {}),
           style: {
             padding: '8px 2px',
             borderBottom: '1px solid ' + T.line,
@@ -291,12 +515,12 @@ window.__ModuleLoader__.load({
             { style: { fontSize: 10, padding: '0 5px', borderRadius: 999, background: T.chip, color: T.dim } },
             badge,
           ),
-          h('span', { style: { color: T.fg, fontSize: 13, flex: 1, minWidth: 0 } }, fact.title || '(无标题)'),
+          h('span', { style: { color: T.fg, fontSize: 13, flex: 1, minWidth: 0 } }, fact.title || T2('untitled')),
         ),
         h(
           'div',
           { style: { color: T.faint, fontSize: 11, marginTop: 3 } },
-          `${fact.project} · ${stateText} · 命中${fact.hits || 0}`,
+          `${fact.project} · ${stateText} · ${tf('hitsLabel', fact.hits || 0)}`,
         ),
         fact.statement
           ? h(
@@ -324,19 +548,18 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         {
-          onClick: onSelect ? () => onSelect(arc.title) : undefined,
-          title: onSelect ? '在关系图里定位' : undefined,
+          ...(onSelect ? clickable(() => onSelect(arc.title), { title: T2('locateInGraph') }) : {}),
           style: {
             padding: '8px 2px',
             borderBottom: '1px solid ' + T.line,
             cursor: onSelect ? 'pointer' : 'default',
           },
         },
-        h('div', { style: { color: T.fg, fontSize: 13 } }, arc.title || '(无标题)'),
+        h('div', { style: { color: T.fg, fontSize: 13 } }, arc.title || T2('untitled')),
         h(
           'div',
           { style: { color: T.faint, fontSize: 11, marginTop: 3 } },
-          `${arc.project} · 跨 ${arc.days?.length || 0} 天 · ${arc.span}`,
+          `${arc.project} · ${tf('arcSpanDays', arc.days?.length || 0)} · ${arc.span}`,
         ),
       )
     }
@@ -616,12 +839,24 @@ window.__ModuleLoader__.load({
                 },
               },
               h('span', null, T2('focus') + focus),
+              // 真的是 <button> 而不是 span + onClick：这块只有两个词，
+              // 套默认按钮样式不会破坏布局，键盘与读屏器都能直接用。
               h(
-                'span',
+                'button',
                 {
+                  type: 'button',
                   onClick: onClear,
-                  title: '取消聚焦',
-                  style: { cursor: 'pointer', color: T.faint, border: '1px solid ' + T.line, borderRadius: 999, padding: '0 5px' },
+                  title: T2('clearFocus'),
+                  style: {
+                    cursor: 'pointer',
+                    color: T.faint,
+                    background: 'transparent',
+                    fontFamily: 'inherit',
+                    fontSize: 10,
+                    border: '1px solid ' + T.line,
+                    borderRadius: 999,
+                    padding: '0 5px',
+                  },
                 },
                 T2('clear'),
               ),
@@ -632,6 +867,12 @@ window.__ModuleLoader__.load({
           {
             viewBox: `0 0 ${width} ${height}`,
             width: '100%',
+            // 键盘可达（2026-12-04 评审 C5）：原来只有滚轮/拖拽，
+            // 没有指针设备的人看到图就卡死了。focusable + tabIndex 让它能进 tab 序列，
+            // Esc 复位、+/- 缩放、方向键平移都在 onKeyDown 里。
+            tabIndex: 0,
+            role: 'application',
+            'aria-label': T2('graphAria'),
             // 高度交给 CSS：`height="auto"` 是无效的 SVG 属性，
             // 浏览器每次渲染都会报 "Expected length, auto"（实测刷屏 8 条）
             style: {
@@ -682,6 +923,38 @@ window.__ModuleLoader__.load({
               panRef.current = null
             },
             onDoubleClick: () => setView({ k: 1, x: 0, y: 0 }),
+            /**
+             * 键盘等价操作（评审 C5）。
+             *
+             * 复位必须给：缩放/平移之后没有任何非指针手段回到初始视角，
+             * 键盘用户一旦把图推出画布就再也找不回来（没有「撤销」）。
+             */
+            onKeyDown: (event) => {
+              if (!event) return
+              const key = event.key
+              const zoomBy = (factor) =>
+                setView((value) => ({ ...value, k: Math.max(0.4, Math.min(3, value.k * factor)) }))
+              if (key === 'Escape' || key === 'Esc') {
+                if (typeof event.preventDefault === 'function') event.preventDefault()
+                setView({ k: 1, x: 0, y: 0 })
+                return
+              }
+              if (key === '+' || key === '=') {
+                if (typeof event.preventDefault === 'function') event.preventDefault()
+                zoomBy(1.2)
+                return
+              }
+              if (key === '-' || key === '_') {
+                if (typeof event.preventDefault === 'function') event.preventDefault()
+                zoomBy(1 / 1.2)
+                return
+              }
+              const step = 20
+              const pan = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[key]
+              if (!pan) return
+              if (typeof event.preventDefault === 'function') event.preventDefault()
+              setView((value) => ({ ...value, x: value.x + pan[0], y: value.y + pan[1] }))
+            },
           },
           h(
             'g',
@@ -751,7 +1024,7 @@ window.__ModuleLoader__.load({
                     }
                   },
                 },
-                h('title', null, `${point.name}${point.factKind ? ' · ' + point.factKind : ''} · 度数 ${point.degree || 0}`),
+                h('title', null, `${point.name}${point.factKind ? ' · ' + point.factKind : ''} · ${tf('degrees', point.degree || 0)}`),
               ),
             ),
             sim.points
@@ -780,13 +1053,20 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: { color: T.faint, fontSize: 10.5, padding: '6px 0', lineHeight: 1.6 } },
-          `${sim.points.length} 节点 / ${sim.links.length} 边 · `,
-          h('span', { style: { color: FACT_COLOR } }, '绿=结论与坑'),
+          tf('nodesEdges', sim.points.length, sim.links.length) +
+            // 2026-12-04 评审 C-graph：limit=80 是静默截断，被截掉的实体在图里不存在，
+            // 用户从事实页点进来会「什么都不发生」。这里把总量与已显示量说出来。
+            (Number(data?.total) > (data?.nodes || []).length
+              ? tf('graphTruncated', data.total, (data?.nodes || []).length)
+              : '') +
+            ' · ',
+          h('span', { style: { color: FACT_COLOR } }, T2('legendFact')),
           ' · ',
-          h('span', { style: { color: T.warn } }, '黄=项目'),
+          h('span', { style: { color: T.warn } }, T2('legendProject')),
           ' · ',
-          h('span', { style: { color: T.accent } }, '褐=文件'),
-          ' · 滚轮缩放 / 拖背景平移 / 拖节点 / 双击复位',
+          h('span', { style: { color: T.accent } }, T2('legendFile')),
+          ' · ',
+          T2('hint'),
         ),
       )
     }
@@ -810,20 +1090,41 @@ window.__ModuleLoader__.load({
       if (!data || !data.rows || data.rows.length === 0) return null
       const colorOf = (kind) =>
         kind === 'pitfall' ? T.warn : kind === 'decision' ? T.accent : kind === 'convention' ? FACT_COLOR : T.dim
+      // 行标签按 kind 自己翻译：后端给的 label 是中文常量（lib/viz.js 的 LABELS），
+      // 英文界面直接显示它就是半中半英。kind 认不出来时才退回后端给的 label。
+      const labelOf = (row) => {
+        const key = FACT_KIND_KEYS[row.kind]
+        return (key && T2(key)) || row.label || T2('untitled')
+      }
+      /**
+       * 结论句。
+       *
+       * 后端给的 data.headline 是一整句中文（lib/viz.js 里写死的），英文界面直接
+       * 显示它就是半中半英 —— 而它偏偏是这张图的「读数」。中文沿用后端原文
+       * （零漂移，后台改措辞客户端立刻跟上），英文用同一批数字自己拼一句。
+       */
+      const questionGap = (data.rows.find((row) => row.kind === 'question') || {}).gap || 0
+      const percent = Math.round((data.debt / Math.max(1, data.total)) * 100)
+      const headline =
+        isZh() && data.headline
+          ? data.headline
+          : data.debt === 0
+            ? tf('vizNoDebt', data.total)
+            : tf('vizDebt', data.debt, percent) + (questionGap > 0 ? tf('vizDebtQuestion', questionGap) : '')
       return h(
         'div',
         { style: { marginTop: 12 } },
         h(
           'div',
           { style: { ...CHART.head, color: T.dim } },
-          h('span', null, `事实构成 · ${data.total} 条`),
-          h('span', { style: { color: data.debt > 0 ? T.warn : T.faint } }, data.debt > 0 ? `缺口 ${data.debt}` : '无缺口'),
+          h('span', null, tf('chartFactsHead', data.total)),
+          h('span', { style: { color: data.debt > 0 ? T.warn : T.faint } }, data.debt > 0 ? tf('gapLabel', data.debt) : T2('noGap')),
         ),
         data.rows.map((row) =>
           h(
             'div',
             { key: row.kind, style: { ...CHART.row, color: T.fg } },
-            h('span', { style: CHART.label }, row.label),
+            h('span', { style: CHART.label }, labelOf(row)),
             h(
               'span',
               { style: { ...CHART.track, background: T.line } },
@@ -838,7 +1139,7 @@ window.__ModuleLoader__.load({
             h('span', { style: CHART.count }, `${row.filled}/${row.total}`),
           ),
         ),
-        h('div', { style: { fontSize: 9.5, marginTop: 4, color: data.debt > 0 ? T.dim : T.faint, lineHeight: 1.5 } }, data.headline),
+        h('div', { style: { fontSize: 9.5, marginTop: 4, color: data.debt > 0 ? T.dim : T.faint, lineHeight: 1.5 } }, headline),
       )
     }
 
@@ -853,8 +1154,8 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: { ...CHART.head, color: T.dim } },
-          h('span', null, `近 ${data.span} 天 · ${data.total} 条`),
-          dropped > 0 ? h('span', { style: { color: T.warn } }, `丢弃 ${dropped}`) : h('span', null, ''),
+          h('span', null, tf('dailyBarsHead', data.span, data.total)),
+          dropped > 0 ? h('span', { style: { color: T.warn } }, tf('droppedLabel', dropped)) : h('span', null, ''),
         ),
         h(
           'div',
@@ -870,7 +1171,7 @@ window.__ModuleLoader__.load({
               'div',
               {
                 key: day.day,
-                title: `${day.day} · ${day.total} 条`,
+                title: tf('dayBarTitle', day.day, day.total),
                 style: { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', minWidth: 0 },
               },
               day.total === 0
@@ -910,7 +1211,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: { ...CHART.head, color: T.dim } },
-          h('span', null, `跨天线索 · ${data.rows.length}${data.rest ? '+' + data.rest : ''}`),
+          h('span', null, tf('arcChartHead', data.rows.length, data.rest ? '+' + data.rest : '')),
           h('span', null, ''),
         ),
         data.rows.map((arc) => {
@@ -938,7 +1239,7 @@ window.__ModuleLoader__.load({
             ),
           )
         }),
-        data.rest > 0 ? h('div', { style: { fontSize: 9, color: T.faint } }, `还有 ${data.rest} 条未显示`) : null,
+        data.rest > 0 ? h('div', { style: { fontSize: 9, color: T.faint } }, tf('arcRestLabel', data.rest)) : null,
       )
     }
 
@@ -955,22 +1256,25 @@ window.__ModuleLoader__.load({
      *   当天条目，按 项目/决策/坑/其余 分组
      */
     const SECTION_ORDER = ['projects', 'decisions', 'conventions', 'pitfalls', 'rejected', 'questions', 'threads']
-    const SECTION_TITLES = {
-      projects: '项目进展',
-      decisions: '结论与决策',
-      conventions: '约定与口径',
-      pitfalls: '坑与根因',
-      rejected: '被否方案',
-      questions: '未答问题',
-      threads: '其余进展',
+    /** 板块 → 文案键。分节标题原来写死中文，宿主切英文时会露出「坑与根因」。 */
+    const SECTION_KEYS = {
+      projects: 'secProjects',
+      decisions: 'secDecisions',
+      conventions: 'secConventions',
+      pitfalls: 'secPitfalls',
+      rejected: 'secRejected',
+      questions: 'secQuestions',
+      threads: 'secThreads',
     }
 
-    const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+    /** 星期名走同一张文案表：中文 周日…周六 / 英文 Sun…Sat。 */
+    const WEEKDAY_KEYS = ['wdSun', 'wdMon', 'wdTue', 'wdWed', 'wdThu', 'wdFri', 'wdSat']
 
     /** 某天的星期（用本地时区，别用 UTC 否则跨时区会差一天）。 */
     function weekdayOf(day) {
       const date = new Date(day + 'T12:00:00')
-      return Number.isNaN(date.getTime()) ? '' : WEEKDAYS[date.getDay()]
+      if (Number.isNaN(date.getTime())) return ''
+      return T2(WEEKDAY_KEYS[date.getDay()])
     }
 
     /** 渲染一天之内的条目：按板块分组，组内保持已排好的顺序。 */
@@ -992,7 +1296,7 @@ window.__ModuleLoader__.load({
               key: 'sec-' + key,
               style: { fontSize: 10, color: T.faint, margin: '6px 0 2px', letterSpacing: '.04em' },
             },
-            `${SECTION_TITLES[key]} · ${list.length}`,
+            `${T2(SECTION_KEYS[key])} · ${list.length}`,
           ),
         )
         for (const entry of list) nodes.push(h(Row, { key: entry.ref, entry }))
@@ -1019,7 +1323,7 @@ window.__ModuleLoader__.load({
           },
           h('span', { style: { fontSize: 12, fontWeight: 600, color: T.fg } }, bucket.day),
           h('span', { style: { fontSize: 10, color: T.faint } }, weekdayOf(bucket.day)),
-          h('span', { style: { fontSize: 10, color: T.faint, marginLeft: 'auto' } }, `${bucket.count} 条`),
+          h('span', { style: { fontSize: 10, color: T.faint, marginLeft: 'auto' } }, tf('dayCount', bucket.count)),
         ),
       )
       if (bucket.summary) {
@@ -1051,7 +1355,7 @@ window.__ModuleLoader__.load({
               key: 'nosum-' + bucket.day,
               style: { fontSize: 10, color: T.faint, margin: '4px 0 2px', fontStyle: 'italic' },
             },
-            '这一天还没有日结（用 llm 档收口那天即可生成）',
+            T2('noDaySummary'),
           ),
         )
       }
@@ -1059,28 +1363,73 @@ window.__ModuleLoader__.load({
       return nodes
     }
 
-    /** 时间轴主体：新的一天在上。 */
-    function renderTimeline(dayList, entries) {
-      // 后端没给 dayList 时（老版本 / 空数据）退化成按 entry.day 自己分
-      const buckets =
-        Array.isArray(dayList) && dayList.length > 0
-          ? dayList
-          : (() => {
-              const map = new Map()
-              for (const entry of entries) {
-                const key = String(entry.day || '')
-                if (!map.has(key)) map.set(key, { day: key, summary: '', count: 0, entries: [] })
-                const bucket = map.get(key)
-                if (!bucket.summary && entry.daySummary) bucket.summary = entry.daySummary
-                bucket.count += 1
-                bucket.entries.push(entry)
-              }
-              return [...map.values()].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
-            })()
+    /**
+     * 一页渲染多少条（只用于「近期」）。
+     *
+     * 为什么要有：recent 一次拉 200 条（面板补审 P1-4 为了不丢整天），
+     * 但 200 条一次性铺进 DOM 会把面板卡住 —— 每条都带 claim 折叠、星标、
+     * monospace 时间戳，一次重渲染要几十毫秒，切视图时肉眼可见地顿。
+     * 30 条一页 + 「加载更多」是纯本地切片：数据早就拿到了，点一下只是多渲染，
+     * 不再发请求（零往返），也不会让首屏变慢。
+     */
+    const RECENT_PAGE_SIZE = 30
 
+    /**
+     * 把 dayList 归一成「按天分块」的数组。
+     * 后端没给 dayList 时（老版本 / 空数据）退化成按 entry.day 自己分。
+     */
+    function toBuckets(dayList, entries) {
+      if (Array.isArray(dayList) && dayList.length > 0) return dayList
+      const map = new Map()
+      for (const entry of entries || []) {
+        const key = String(entry.day || '')
+        if (!map.has(key)) map.set(key, { day: key, summary: '', count: 0, entries: [] })
+        const bucket = map.get(key)
+        if (!bucket.summary && entry.daySummary) bucket.summary = entry.daySummary
+        bucket.count += 1
+        bucket.entries.push(entry)
+      }
+      return [...map.values()].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
+    }
+
+    /** 这些块一共多少条（分页前的总量）。 */
+    function countBuckets(buckets) {
+      let total = 0
+      for (const bucket of buckets) total += (Array.isArray(bucket.entries) ? bucket.entries.length : 0) || 0
+      return total
+    }
+
+    /**
+     * 按条目数切片：整天进，不把某一天的条目劈成两半
+     * （半个「坑与根因」分组比少一条更让人困惑）。
+     * 只有某一天自身就超过 limit 时才在块内截断，否则那一天永远显示不出来。
+     */
+    function sliceBuckets(buckets, limit) {
+      const out = []
+      let used = 0
+      for (const bucket of buckets) {
+        if (used >= limit) break
+        const list = Array.isArray(bucket.entries) ? bucket.entries : []
+        const room = limit - used
+        if (list.length <= room) {
+          out.push(bucket)
+          used += list.length
+          continue
+        }
+        out.push({ ...bucket, entries: list.slice(0, room), count: Math.min(Number(bucket.count) || list.length, room) })
+        used += room
+        break
+      }
+      return out
+    }
+
+    /** 时间轴主体：新的一天在上。给了 limit 就只渲染前 limit 条（本地切片，零请求）。 */
+    function renderTimeline(dayList, entries, limit) {
+      const buckets = toBuckets(dayList, entries)
       if (buckets.length === 0) return null
+      const shown = typeof limit === 'number' && limit > 0 ? sliceBuckets(buckets, limit) : buckets
       const nodes = []
-      for (const bucket of buckets) nodes.push(...renderDay(bucket))
+      for (const bucket of shown) nodes.push(...renderDay(bucket))
       return nodes
     }
 
@@ -1088,14 +1437,14 @@ window.__ModuleLoader__.load({
     function nextQueryHint(viewName, queryText) {
       const typed = String(queryText || '').trim()
       if ((viewName === 'search' || viewName === 'related') && !typed) {
-        return viewName === 'search' ? '在上面的框里输入关键词后回车。' : '在上面的框里输入一个实体名后回车。'
+        return viewName === 'search' ? T2('hintSearch') : T2('hintRelated')
       }
       return T2('emptySearch')
     }
 
     /** 检索结果行：保留检索顺序，并把相关性分数显示出来（面板补审 P0-2）。 */
     function SearchRow({ entry }) {
-      const title = String((entry && entry.title) || '(无标题)')
+      const title = String((entry && entry.title) || T2('untitled'))
       const claim = String((entry && (entry.claim || entry.statement)) || '')
       const day = String((entry && entry.day) || '')
       const score = entry && typeof entry.score === 'number' ? entry.score : null
@@ -1131,9 +1480,9 @@ window.__ModuleLoader__.load({
       const countOf = (day) =>
         Number(day.count) || (Array.isArray(day.entries) ? day.entries.length : 0) || 0
       const total = list.reduce((sum, day) => sum + countOf(day), 0)
-      const lines = ['近 ' + list.length + ' 天 · 共 ' + total + ' 条记录']
+      const lines = [tf('digestHeader', list.length, total)]
       for (const day of list) {
-        lines.push('', String(day.day || '') + '（' + countOf(day) + ' 条）')
+        lines.push('', String(day.day || '') + tf('digestDay', countOf(day)))
         const summary = String(day.summary || '').trim()
         if (summary) lines.push(summary.length > 120 ? summary.slice(0, 120) + '…' : summary)
         const tops = (Array.isArray(day.entries) ? day.entries : [])
@@ -1175,7 +1524,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 } },
-          h('strong', { style: { color: T.fg, fontSize: 12 } }, '近 7 天摘要'),
+          h('strong', { style: { color: T.fg, fontSize: 12 } }, T2('digestTitle')),
           h(
             'button',
             {
@@ -1191,7 +1540,7 @@ window.__ModuleLoader__.load({
                 cursor: 'pointer',
               },
             },
-            copied === 'ok' ? '已复制' : copied === 'fail' ? '复制失败' : '复制',
+            copied === 'ok' ? T2('copied') : copied === 'fail' ? T2('copyFailed') : T2('copy'),
           ),
         ),
         h(
@@ -1247,6 +1596,8 @@ window.__ModuleLoader__.load({
       const [highlight, setHighlight] = useState('')
       // 重试计数：错误态点「重试」或重复点当前标签时 +1，触发重新 load（面板补审 P0-1）
       const [retryTick, setRetryTick] = useState(0)
+      // 「近期」当前渲染到第几页（每页 RECENT_PAGE_SIZE 条，本地切片，不发请求）
+      const [page, setPage] = useState(1)
       const seq = useRef(0)
       // 渲染期同步语言：state.summary.uiLocale 由宿主下发。
       // 不能只在 load() 里 setLocale —— 重渲染时（比如切视图）就拿不到了。
@@ -1308,13 +1659,21 @@ window.__ModuleLoader__.load({
           setState({ loading: false, error: '', entries, summary, dayList })
         } catch (error) {
           if (mine !== seq.current) return
-          setState({ loading: false, error: String((error && error.message) || error), entries: [], summary: null })
+          // 保留已有内容（2026-12-04 评审 C2）：原来这里把 dayList / summary 清空，
+          // 一次 API 抖动后切回「近期」整块时间轴就没了。
+          setState((prev) => ({ ...prev, loading: false, error: String((error && error.message) || error) }))
         }
       }, [])
 
       useEffect(() => {
         void load(view, query)
       }, [view, load, retryTick])
+
+      // 换视图或重试时把分页拨回第一页：否则从长列表切走再切回来，
+      // 首屏会直接铺 200 条 —— 正好把分页要省的那笔渲染又花掉。
+      useEffect(() => {
+        setPage(1)
+      }, [view, retryTick])
 
       const submit = useCallback(
         (event) => {
@@ -1333,6 +1692,12 @@ window.__ModuleLoader__.load({
         ['graph', T2('graph')],
       ]
       const summary = state.summary
+      // 「近期」分页：数据早就拿到了（recent 拉 200 条是为了不丢整天），
+      // 首屏只铺前 RECENT_PAGE_SIZE 条，剩余靠「加载更多」本地切片展开。
+      const recentBuckets = view === 'recent' ? toBuckets(state.dayList, state.entries) : []
+      const recentTotal = countBuckets(recentBuckets)
+      const recentLimit = page * RECENT_PAGE_SIZE
+      const recentShown = countBuckets(sliceBuckets(recentBuckets, recentLimit))
 
       return h(
         'div',
@@ -1351,6 +1716,10 @@ window.__ModuleLoader__.load({
         h(
           'div',
           {
+            // tab 组语义（评审 C5）：读屏器靠 role=tablist/tab + aria-selected
+            // 才知道「这是一排互斥视图，当前在第几个」，光有 button 只是个按钮堆。
+            role: 'tablist',
+            'aria-label': T2('title'),
             style: {
               display: 'flex',
               gap: 6,
@@ -1365,6 +1734,8 @@ window.__ModuleLoader__.load({
               {
                 key,
                 type: 'button',
+                role: 'tab',
+                'aria-selected': view === key ? 'true' : 'false',
                 onClick: () => {
                   if (key === view) setRetryTick((value) => value + 1)
                   else setView(key)
@@ -1389,7 +1760,7 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { style: { color: T.faint, fontSize: 11, padding: '6px 0', flex: '0 0 auto' } },
-              summary ? `共 ${summary.entries} 条 · ${summary.edges} 条边 · 今日 ${summary.todayEntries} 条` : '',
+              summary ? tf('summaryStats', summary.entries, summary.edges, summary.todayEntries) : '',
             )
           : view === 'facts' || view === 'arcs' || view === 'graph'
             ? h(
@@ -1407,7 +1778,7 @@ window.__ModuleLoader__.load({
               h('input', {
                 value: query,
                 onChange: (event) => setQuery(event.target.value),
-                placeholder: view === 'search' ? '关键词 / 实体 / 一句话' : '实体名，如 dsh-chronicle',
+                placeholder: view === 'search' ? T2('searchPlaceholder') : T2('relatedPlaceholder'),
                 style: {
                   flex: 1,
                   minWidth: 0,
@@ -1436,19 +1807,28 @@ window.__ModuleLoader__.load({
                     color: T.fg,
                   },
                 },
-                '查',
+                T2('searchAction'),
               ),
             ),
         h(
           'div',
-          { style: { flex: 1, overflowY: 'auto', minHeight: 0, paddingBottom: 8 } },
+          {
+            // 异步内容必须自报家门（评审 C5）：加载 / 出错 / 空态都是「页面没变但内容变了」，
+            // 读屏器不会主动念区域内的变化，加 aria-live 才会被播报；
+            // aria-busy 让「还在读」与「读完了没东西」区分开。
+            'aria-live': 'polite',
+            'aria-busy': state.loading ? 'true' : 'false',
+            role: 'region',
+            'aria-label': T2('title'),
+            style: { flex: 1, overflowY: 'auto', minHeight: 0, paddingBottom: 8 },
+          },
           state.loading
             ? h('div', { style: { color: T.faint, fontSize: 12, padding: 12 } }, T2('loading'))
             : state.error
               ? h(
                   'div',
                   { style: { color: T.dim, fontSize: 12, padding: 12, lineHeight: 1.6 } },
-                  '读不到数据：',
+                  T2('readFailed'),
                   h('code', { style: { fontSize: 11, wordBreak: 'break-all' } }, state.error),
                   h(
                     'button',
@@ -1462,12 +1842,12 @@ window.__ModuleLoader__.load({
                         borderRadius: 6,
                         border: '1px solid ' + T.line,
                         background: 'transparent',
-                        color: T.ink,
+                        color: T.fg,
                         fontSize: 12,
                         cursor: 'pointer',
                       },
                     },
-                    '重试',
+                    T2('retry'),
                   ),
                 )
               : state.entries.length === 0
@@ -1475,7 +1855,9 @@ window.__ModuleLoader__.load({
                     'div',
                     { style: { color: T.faint, fontSize: 12, padding: 12, lineHeight: 1.6 } },
                     view === 'recent'
-                      ? `还没有记录（${summary ? summary.entries : 0} 条）。说一句「收口今天」，或等收口时刻。`
+                      ? summary && summary.entries > 0
+                        ? tf('emptyRecentWithCount', summary.entries)
+                        : T2('emptyRecent')
                       : view === 'facts'
                         ? T2('emptyFacts')
                         : view === 'arcs'
@@ -1517,7 +1899,31 @@ window.__ModuleLoader__.load({
                           'div',
                           null,
                           h(WeekDigest, { dayList: state.dayList }),
-                          renderTimeline(state.dayList, state.entries),
+                          renderTimeline(state.dayList, state.entries, recentLimit),
+                          // 本地切片：点一下只是多渲染 30 条，不再打接口（零往返）
+                          recentShown < recentTotal
+                            ? h(
+                                'button',
+                                {
+                                  type: 'button',
+                                  onClick: () => setPage((value) => value + 1),
+                                  style: {
+                                    display: 'block',
+                                    width: '100%',
+                                    margin: '10px 0 4px',
+                                    padding: '6px 10px',
+                                    fontSize: 12,
+                                    fontFamily: 'inherit',
+                                    cursor: 'pointer',
+                                    borderRadius: 6,
+                                    border: '1px solid ' + T.line,
+                                    background: T.surface,
+                                    color: T.fg,
+                                  },
+                                },
+                                T2('loadMore') + ' (' + (recentTotal - recentShown) + ')',
+                              )
+                            : null,
                         ),
         ),
       )
@@ -1603,7 +2009,7 @@ window.__ModuleLoader__.load({
                 }),
               )
             } catch (error) {
-              console.warn(TAG, '注册 tab 类型失败：', (error && error.message) || error)
+              console.warn(TAG, 'tab type registration failed:', (error && error.message) || error)
               return
             }
 
@@ -1631,7 +2037,7 @@ window.__ModuleLoader__.load({
                   ),
                 )
               } catch (error) {
-                console.warn(TAG, '注册面板槽失败（key=' + key + '）：', (error && error.message) || error)
+                console.warn(TAG, 'panel slot registration failed (key=' + key + '):', (error && error.message) || error)
               }
             }
 

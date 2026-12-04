@@ -10,35 +10,32 @@ import assert from 'node:assert/strict'
 
 import { createChronicleApi, registerChronicleRoutes } from '../lib/api.js'
 
-// 时间基准跟着真实时钟走（2026-11-28 修）。
-//
-// 为什么：这个文件里有一处断言走的是**路由层**的真实时钟——
-// `/chronicle/api/recent?days=abc` 坏参数要退回 7 天窗口，而窗口以 `Date.now()` 为基准
-// （`api.recent()` 的 now 默认真实时钟，路由层不注入：`api.recent({ days, limit })` 没传 now）。
-// fixture 的日期一旦钉死（原来钉在 2026-11-09/08/10-01），过了 7 天窗口里就一条都不剩，
-// 断言从 2 变成 0——而且是与被测代码无关地**随日期腐烂**：2026-11-16 起这条就一直红，
-// 只是 14 天里没人往 main 推送，CI 没被触发，2026-11-28 推 CI 依赖时才第一次暴露。
-//
-// 同文件里其余测试都显式传了 now（`api.recent({ days: 7, now: NOW })`），所以只有这一条会烂。
-// 现在 fixture 改成「相对现在」，意图不变：两条近的 + 一条 20 天前的。
+/**
+ * 夹具时间**相对今天**生成，不再写死日期。
+ *
+ * 2026-12-04 评审实测：原来 ts 写死在 2026-11-09/11-08，而路由级断言走 `recent()` 的
+ * 默认 `now = Date.now()`（`NOW` 常量从未传进路由）⇒ 7 天窗口一过，所有条目被滤光，
+ * 这条用例从 2026-11-15 起必红、CI 连红 19 天、tag 发不出去。生产代码没错，错在夹具挂了真实时钟。
+ */
 const NOW = Date.now()
-const HOUR = 3600000
-const DAY = 86400000
-const T_A = NOW - 2 * HOUR
-const T_B = NOW - 1 * DAY
-const T_C = NOW - 20 * DAY
-/** 与 lib/api.js 的 localDay 同口径（本地时区）。 */
-const localDay = (ts) => {
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const DAY_MS = 86400000
+
+/** daysAgo 天前的本地时刻：同时给出 ts 与本地 dayKey。 */
+function ago(daysAgo, hour = 10) {
+  const d = new Date(Date.now() - daysAgo * DAY_MS)
+  d.setHours(hour, 0, 0, 0)
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return { ts: d.toISOString(), day }
 }
-const iso = (ts) => new Date(ts).toISOString()
 
 function fixture() {
+  const a = ago(0, 20)
+  const b = ago(1, 10)
+  const c = ago(60, 10)
   const entries = [
-    { ref: 'a', ts: iso(T_A), day: localDay(T_A), title: '改 ingest.js', claim: '思考块', importance: 4, entities: ['dsh-chronicle', 'ingest.js'] },
-    { ref: 'b', ts: iso(T_B), day: localDay(T_B), title: '接入 LLM 打分', claim: '一天一次', importance: 3, entities: ['llm.js'] },
-    { ref: 'c', ts: iso(T_C), day: localDay(T_C), title: '很老的记录', claim: '旧', importance: 2, entities: [] },
+    { ref: 'a', ...a, title: '改 ingest.js', claim: '思考块', importance: 4, entities: ['dsh-chronicle', 'ingest.js'], files: ['E:\\Documents\\secret-project\\src\\ingest.js'] },
+    { ref: 'b', ...b, title: '接入 LLM 打分', claim: '一天一次', importance: 3, entities: ['llm.js'] },
+    { ref: 'c', ...c, title: '很老的记录', claim: '旧', importance: 2, entities: [] },
   ]
   const edges = [{ a: 'dsh-chronicle', b: 'llm.js', weight: 2 }]
   return {
@@ -88,12 +85,15 @@ test('summary：给出总数、边数与今日条数', async () => {
   assert.equal(summary.edges, 1)
   assert.match(summary.today, /^\d{4}-\d{2}-\d{2}$/, 'today 跟着真实时钟走，不该写死')
   assert.ok(summary.todayEntries >= 0)
-  assert.equal(summary.lastDay, localDay(T_A))
+  assert.equal(summary.lastDay, ago(0, 20).day)
 })
 
 test('recent：按天数窗口过滤，新的在前', async () => {
   const recent = await createChronicleApi(fixture()).recent({ days: 7, now: NOW })
-  assert.deepEqual(recent.entries.map((e) => e.ref), ['a', 'b'], '10-01 那条应被窗口挡掉')
+  assert.deepEqual(recent.entries.map((e) => e.ref), ['a', 'b'], '60 天前那条应被窗口挡掉')
+  // 2026-12-04 评审：面板面只出文件基名，绝对路径不出 dataDir 之外的任何地方
+  assert.deepEqual(recent.entries[0].files, ['ingest.js'], 'recent 回传的 files 必须是基名')
+  assert.ok(!JSON.stringify(recent).includes('secret-project'), '整个 recent 响应不得含本机目录')
 })
 
 test('search / related：空参数不炸', async () => {

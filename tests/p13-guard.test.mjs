@@ -41,6 +41,47 @@ test('P1-1 守卫：伪造 Host 拒绝（DNS rebinding 挡在这里）', () => {
   assert.equal(verdict.status, 403)
 })
 
+test('2026-12-04 守卫：长得像回环的域名一律拒绝（前缀匹配漏洞）', () => {
+  // 评审实测：旧实现 `/^127\./.test(name)` 对 `127.0.0.1.evil.com` 放行，
+  // 本机 curl 伪造该 Host 拿到了 200 + 全部事实。这里锁住「只认精确形态」。
+  const spoofed = [
+    '127.0.0.1.evil.com',
+    '127.0.0.1.evil.com:9440',
+    '127.0.0.1.evil.com.',
+    'localhost.evil.com',
+    'localhost.evil.com:9440',
+    '127.0.0.1evil',
+    '127.0.0.256', // 每段必须 ≤255
+    '127.0.0.1.',
+    '0.0.0.0',
+    '127.0.0.1@evil.com',
+  ]
+  for (const host of spoofed) {
+    const verdict = guardPanelRequest({ method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host } })
+    assert.equal(verdict.ok, false, `Host=${host} 必须被拒`)
+    assert.equal(verdict.status, 403)
+  }
+  // 合法形态仍然放行：任意 127.x 段、带端口、IPv6、IPv4 映射前缀
+  for (const host of ['127.0.0.1', '127.0.0.1:9440', '127.1.2.3:80', 'localhost', 'localhost:4375', '[::1]', '[::1]:4375']) {
+    assert.equal(guardPanelRequest({ method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host } }).ok, true, `Host=${host} 应放行`)
+  }
+  assert.equal(guardPanelRequest({ method: 'GET', socket: { remoteAddress: '127.1.2.3' }, headers: { host: '127.0.0.1' } }).ok, true)
+})
+
+test('2026-12-04 守卫：带了 Origin 就必须也是回环', () => {
+  const cross = guardPanelRequest({
+    method: 'GET',
+    socket: { remoteAddress: '127.0.0.1' },
+    headers: { host: '127.0.0.1:9440', origin: 'https://evil.example' },
+  })
+  assert.equal(cross.ok, false)
+  assert.equal(cross.status, 403)
+  assert.equal(
+    guardPanelRequest({ method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:9440', origin: 'http://127.0.0.1:9440' } }).ok,
+    true,
+  )
+})
+
 test('P1-1 守卫：写方法一律拒绝', () => {
   for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
     const verdict = guardPanelRequest({ method, ...LOOPBACK })

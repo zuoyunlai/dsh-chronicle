@@ -87,6 +87,6 @@ jobs:
               get: (k) => ctx[k],
             }
             mod.apply(ctx, { dataDir: '/tmp/standalone/d', vaultDir: '/tmp/standalone/v' })
-            if (tools.length !== 10) { console.error('工具数不对:', tools.length); process.exit(1) }
+            if (tools.length !== 11) { console.error('工具数不对:', tools.length); process.exit(1) }
             console.log('独立安装可用：', tools.length, '个工具')
           "

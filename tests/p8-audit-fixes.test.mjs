@@ -248,24 +248,32 @@ test('孤儿事实页被归档到 _superseded/', async () => {
 
 /* ---------- P1-13 LLM 打分缓存 ---------- */
 
-test('打分缓存：命中缓存不再调模型，ref 集变了则作废', async () => {
+test('打分缓存：事件集指纹一致不再调模型，指纹变了则作废（2026-12-04 改键）', async () => {
+  // 原来拿规则分 ref 集比 LLM 缓存 ref 集：LLM 只输出子集 ⇒ 尺寸永不相等 ⇒ 永不命中。
+  // 现在比的是当天全部 sid#seq 的指纹。
   const { readScoreCache, writeScoreCache } = await import('../lib/scorecache.js')
+  const { eventFingerprint } = await import('../lib/close.js')
   const dataDir = await mkdtemp(join(tmpdir(), 'chronicle-cache-'))
   try {
     const entries = [{ ref: 'a#1', title: 'x', importance: 4 }]
     entries.summary = '这一天的日结，长度足够。'
     entries.sections = [{ key: 'decisions', title: '结论与决策', refs: ['a#1'] }]
-    await writeScoreCache(dataDir, '2026-11-09', 'v1', entries)
+    const fp = eventFingerprint([{ sid: 'a', seq: 1 }])
+    await writeScoreCache(dataDir, '2026-11-09', 'v1', entries, fp)
 
-    const hit = await readScoreCache(dataDir, '2026-11-09', 'v1', ['a#1'])
-    assert.ok(hit, 'ref 集一致应命中')
+    const hit = await readScoreCache(dataDir, '2026-11-09', 'v1', fp)
+    assert.ok(hit, '事件集指纹一致应命中')
     assert.equal(hit.summary, '这一天的日结，长度足够。')
     assert.equal(hit.sections.length, 1)
 
-    const miss = await readScoreCache(dataDir, '2026-11-09', 'v1', ['a#1', 'a#2'])
-    assert.equal(miss, null, 'ref 集变了缓存必须作废（回捞补了新会话）')
+    const miss = await readScoreCache(dataDir, '2026-11-09', 'v1', eventFingerprint([{ sid: 'a', seq: 1 }, { sid: 'a', seq: 2 }]))
+    assert.equal(miss, null, '事件集变了缓存必须作废（回捞补了新会话）')
 
-    const versionMiss = await readScoreCache(dataDir, '2026-11-09', 'v2', ['a#1'])
+    // 旧格式（无 fingerprint）按未命中处理：重算一次即被新格式覆盖
+    await writeScoreCache(dataDir, '2026-11-10', 'v1', entries, '')
+    assert.equal(await readScoreCache(dataDir, '2026-11-10', 'v1', fp), null, '旧缓存无指纹 ⇒ 视为未命中')
+
+    const versionMiss = await readScoreCache(dataDir, '2026-11-09', 'v2', fp)
     assert.equal(versionMiss, null, 'prompt 版本变了缓存必须作废')
   } finally {
     await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 60 })
@@ -332,7 +340,7 @@ test('问题生命周期：答案早于问题不算回答', () => {
 
 /* ---------- P2-18 工具 output.schema 不能是空壳 ---------- */
 
-test('宿主激活：10 个工具都注册，且 output.schema 写实', async () => {
+test('宿主激活：11 个工具都注册，且 output.schema 写实', async () => {
   const plugin = await import('../index.js')
   const tools = []
   const disposers = []
@@ -352,7 +360,7 @@ test('宿主激活：10 个工具都注册，且 output.schema 写实', async ()
       redact: true, maxEventsPerDay: 5000, includeSubagent: false, followModel: true, scoringModel: '',
       weekFile: true, panel: true, keepDays: 0,
     })
-    assert.equal(tools.length, 10, '应该注册 10 个工具')
+    assert.equal(tools.length, 11, '应该注册 11 个工具')
     for (const tool of tools) {
       assert.ok(tool.output, tool.name + ' 缺 output')
       assert.equal(typeof tool.output.render, 'function', tool.name + ' 缺 output.render')

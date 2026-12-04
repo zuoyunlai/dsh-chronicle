@@ -1,5 +1,9 @@
 # dsh-chronicle · 起居注 — 实施规划 v0.1
 
+> **本文是 2026-11-09 的讨论稿，不是现行手册。** 实现与配置以 README + CHANGELOG 为准；
+> 下表里 `closeAt`（已删）、`injectBudget=80`（已改 140）、`maxEventsPerDay=400`（已改 5000）、
+> `entityRule=on-hit`（已改 off）等默认值均为当时的讨论值（2026-12-04 评审批注明）。
+>
 > 状态：待评审（P0 未开工）｜ 作者：lead ＋ 用户 2026-11-09 讨论稿
 > 本文所有"宿主能力"结论来自 `cordis_inspect_query` 实时查询（host Service / Event 目录），
 > 所有"本机现状"结论来自 2026-11-09 实测，未标来源的判断都标了【推断】。
@@ -428,7 +432,7 @@ LIST FROM "chronicle" WHERE contains(entities, "柜门原型") SORT id DESC
 |---|---|---|---|
 | `vaultDir` | string | `~/dsh-chronicle-vault` | 产物目录（Obsidian 库根） |
 | `dataDir` | string | `$DSH_HOME/dsh-chronicle` | 私有数据 |
-| `closeAt` | string | `23:50` | 当天收口时刻（本地时区） |
+| ~~`closeAt`~~ | string | ~~`23:50`~~ | **2026-11-10 方案 B 起已删除**：收口挂在自然日边界，不再有固定时刻 |
 | `tickMinutes` | number | `5` | 轮询间隔；只做"是否该收口"的判断，不重活 |
 | `weekFile` | boolean | `true` | 按周一个文件；`false` 退回按天 |
 | `includeSubagent` | boolean | `false` | 是否收录子代理会话 |
@@ -436,11 +440,11 @@ LIST FROM "chronicle" WHERE contains(entities, "柜门原型") SORT id DESC
 | ~~`scoringModel`~~ | string | ~~`""`~~ | **v2.5.0 起已删除**：要换模型就在宿主里换当前模型 |
 | `importanceFloor` | number | `3` | 低于此分折叠进附录 |
 | `injectLine` | boolean | `true` | 是否注入那一行 |
-| `injectBudget` | number | `80` | 注入 token 硬上限 |
+| `injectBudget` | number | `140` | 注入行**字符**上限（v2.5.0 起；原 80） |
 | `redact` | boolean | `true` | 脱敏（**强烈建议不要关**） |
-| `maxEventsPerDay` | number | `400` | 单日事件上限 |
+| `maxEventsPerDay` | number | `5000` | 单日事件上限（原 400 太紧） |
 | `gitCommit` | boolean | **`true`** | 每次生成后自动 `git commit`（**只本地，不 push**） |
-| `entityRule` | enum | **`on-hit`** | 实体页建立门槛：`on-hit`（被召回命中过一次）/ `score`（★≥4） |
+| `entityRule` | enum | **`off`** | 实体页建立门槛（v2.5.0 起默认冻结）：`on-hit` / `score` / `always` 可恢复 |
 | `entityMinScore` | number | `4` | 当 `entityRule: score` 时生效 |
 | `panel` | boolean | **`true`** | 是否注册 Web 面板入口 |
 | `keepDays` | number | `0` | 原始 JSONL 保留天数，0 = 永久 |

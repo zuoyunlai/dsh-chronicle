@@ -190,7 +190,9 @@ test('渲染：同样输入逐字节相同', () => {
   assert.equal(renderWeek(input), renderWeek(input))
   const md = renderWeek(input)
   assert.match(md, /^---\nid: 2026-W46/m)
-  assert.match(md, /### ★5 发版 v0\.2\.0/)
+  // 2026-12-04 评审 §5.3：没被分区收走的条目改成列表项（原来是 `### ★N`，与分区标题同级）
+  assert.match(md, /^- \*\*★5 发版 v0\.2\.0\*\*/m)
+  assert.ok(!/^### ★/m.test(md), '条目不能渲染成与分区同级的 ### 标题')
   assert.match(md, /低分流水/)
   assert.ok(!/generatedAt|mtime/.test(md), 'frontmatter 不能有会漂移的字段')
 })

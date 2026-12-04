@@ -91,20 +91,46 @@ test('拿不到 mtime（stamp=0）时只记账，不写戳、也不误判重收'
   assert.deepEqual(r.days, [])
 })
 
-test('戳按 90 天裁剪，closedDays 按 60 天封顶且保留最近的天', () => {
+test('戳与 closedDays 同宽（90 天）：两个窗口不再错配（2026-12-04 评审 P1）', () => {
   const old = dayKey(NOW - 200 * 86400000)
   const s = { closedStamps: { [old]: 111 } }
   applyCloseLedger(s, { day: '2026-11-13', at: NOW, stamp: 222 })
   assert.equal(s.closedStamps[old], undefined, '超过 90 天的戳必须被裁掉')
   assert.equal(s.closedStamps['2026-11-13'], 222)
 
+  // 原来列表截 60、戳留 90：第 61–90 天「列表里没有、磁盘上还有」⇒ 判成未收口 ⇒ 每 tick 重收
   const many = { closedDays: [] }
-  for (let i = 0; i < 70; i += 1) {
+  for (let i = 0; i < 100; i += 1) {
     const day = dayKey(NOW - i * 86400000)
     applyCloseLedger(many, { day, at: NOW, stamp: 1 })
   }
-  assert.equal(many.closedDays.length, 60)
+  assert.equal(many.closedDays.length, 90, 'closedDays 与 closedStamps 必须同宽')
+  assert.ok(
+    Object.keys(many.closedStamps).length >= many.closedDays.length,
+    '戳的窗口不能比列表窄（否则列表里的天可能没有戳）',
+  )
   assert.equal(many.closedDays.at(-1), dayKey(NOW))
+})
+
+test('列表截断后有戳的天不再判成待收口（2026-12-04 评审 P1）', () => {
+  // 第 61 天起 closedDays 里已经没有它，但事件文件还在、戳还在 —— 必须视作已收口
+  const r = settledDays({
+    now: NOW,
+    daysWithEvents: ['2026-08-01'],
+    closedDays: [],
+    dayStamps: { '2026-08-01': 100 },
+    closedStamps: { '2026-08-01': 100 },
+  })
+  assert.deepEqual(r.days, [], '有戳 = 收过，不能因为列表截断就重收')
+  // 但戳之后事件真的变了，仍然要重收
+  const revisit = settledDays({
+    now: NOW,
+    daysWithEvents: ['2026-08-01'],
+    closedDays: [],
+    dayStamps: { '2026-08-01': 200 },
+    closedStamps: { '2026-08-01': 100 },
+  })
+  assert.deepEqual(revisit.days, ['2026-08-01'])
 })
 
 test('重复收口同一天不产生重复条目', () => {
