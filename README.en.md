@@ -24,7 +24,7 @@ The output is a standalone Obsidian vault with **zero third-party dependencies**
 
 > **Status: v2.5.2** (positioning: an auditable decision ledger + chronicle)
 > Capture → backfill → outline → rule/LLM scoring → **daily digest + seven blocks** → weekly file → per-day timeline → entity graph and entity pages → fact library → cross-day leads → rule export → right-sidebar panel.
-> 250 tests (`npm test`), all green.
+> 261 tests (`npm test`), all green.
 
 ---
 
@@ -108,6 +108,22 @@ The right-sidebar "Chronicle" panel has six views: **Recent / Search / Related /
   click a green node to open the fact library, a brown/yellow node to open search.
 
 ---
+
+## Standalone CLI (no DSH host required)
+
+```bash
+# Import a Claude Code session as event rows (re-imports are de-duplicated by sid#seq)
+dsh-chronicle import claude-code ~/.claude/projects/<project>/<session>.jsonl \
+  --data ~/.dsh/dsh-chronicle
+
+# Close a day and produce the weekly file + ledger without the host
+dsh-chronicle close 2026-11-20 --data ~/.dsh/dsh-chronicle --vault ~/dsh-chronicle-vault
+```
+
+Collection is the only host-coupled point (`session/event` subscription + backfill);
+event JSONL → close → ledger is harness-agnostic. Any harness that can emit
+`{sid, seq, ts, kind, text, ws}` rows reuses the same pipeline.
+Current adapter: Claude Code (`lib/adapters/claude-code.mjs`).
 
 ## Where the data lives
 

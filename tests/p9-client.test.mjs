@@ -1263,3 +1263,24 @@ test('近 7 天摘要优先用 summary.digest（不受 recent limit=200 影响�
   // 摘要块必须用 digest 的 top（dayList 那条仍会出现在下面的时间轴里，那是另一块）
   assert.ok(text.includes('摘要里的高分条'), '摘要 top 应来自 digest，实际：' + text.slice(0, 600))
 })
+
+test('日卡显示「已显示 N/M 条」而不是把总数截成当前页条数', async () => {
+  const { mod, log, React } = await loadClient()
+  const ctx = makeCtx(log)
+  mod.apply(ctx)
+  const Body = bodyOf(log)
+  const entries = Array.from({ length: 86 }, (_, i) => ({
+    ref: `d#${i}`,
+    day: '2026-12-03',
+    section: 'projects',
+    title: `第 ${i} 条`,
+    importance: (i % 5) + 1,
+  }))
+  const dayList = [{ day: '2026-12-03', summary: '', count: 86, entries }]
+  React.__resetSlots()
+  React.__seedSlot(0, 'recent')
+  React.__seedSlot(2, { loading: false, error: '', entries, summary: null, view: 'recent', dayList })
+  renderToLog(Body(), React, log)
+  const text = JSON.stringify(log.elements)
+  assert.ok(text.includes('已显示 30/86 条'), '首屏 30 条时必须同时报出总数 86，实际：' + text.slice(0, 400))
+})

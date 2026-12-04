@@ -96,6 +96,7 @@ window.__ModuleLoader__.load({
         droppedLabel: '丢弃 {0}',
         dayBarTitle: '{0} · {1} 条',
         dayCount: '{0} 条',
+        dayCountShown: '已显示 {0}/{1} 条',
         arcChartHead: '跨天线索 · {0}{1}',
         arcRestLabel: '还有 {0} 条未显示',
         arcSpanDays: '跨 {0} 天',
@@ -186,6 +187,7 @@ window.__ModuleLoader__.load({
         droppedLabel: 'dropped {0}',
         dayBarTitle: '{0} · {1} items',
         dayCount: '{0} items',
+        dayCountShown: 'showing {0}/{1}',
         arcChartHead: 'Cross-day threads · {0}{1}',
         arcRestLabel: '{0} more not shown',
         arcSpanDays: 'across {0} days',
@@ -307,7 +309,7 @@ window.__ModuleLoader__.load({
       }
       return out
     }
-    const VERSION = '2.6.3'
+    const VERSION = '2.6.4'
     const KIND = 'chronicle'
 
     /**
@@ -1343,7 +1345,13 @@ window.__ModuleLoader__.load({
           },
           h('span', { style: { fontSize: 12, fontWeight: 600, color: T.fg } }, bucket.day),
           h('span', { style: { fontSize: 10, color: T.faint } }, weekdayOf(bucket.day)),
-          h('span', { style: { fontSize: 10, color: T.faint, marginLeft: 'auto' } }, tf('dayCount', bucket.count)),
+          h(
+            'span',
+            { style: { fontSize: 10, color: T.faint, marginLeft: 'auto' } },
+            Number(bucket.shown) > 0 && Number(bucket.shown) < Number(bucket.count)
+              ? tf('dayCountShown', bucket.shown, bucket.count)
+              : tf('dayCount', bucket.count),
+          ),
         ),
       )
       if (bucket.summary) {
@@ -1436,7 +1444,8 @@ window.__ModuleLoader__.load({
           used += list.length
           continue
         }
-        out.push({ ...bucket, entries: list.slice(0, room), count: Math.min(Number(bucket.count) || list.length, room) })
+        // 保留真实总数，另记「本页显示了几条」（2026-12-04 实机：日卡显示 30 条，摘要同一段写 86 条）
+        out.push({ ...bucket, entries: list.slice(0, room), count: Number(bucket.count) || list.length, shown: room })
         used += room
         break
       }

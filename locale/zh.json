@@ -70,6 +70,7 @@
   "droppedLabel": "丢弃 {0}",
   "dayBarTitle": "{0} · {1} 条",
   "dayCount": "{0} 条",
+  "dayCountShown": "已显示 {0}/{1} 条",
   "arcChartHead": "跨天线索 · {0}{1}",
   "arcRestLabel": "还有 {0} 条未显示",
   "arcSpanDays": "跨 {0} 天",

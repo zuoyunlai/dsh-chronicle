@@ -70,6 +70,7 @@
   "droppedLabel": "dropped {0}",
   "dayBarTitle": "{0} · {1} items",
   "dayCount": "{0} items",
+  "dayCountShown": "showing {0}/{1}",
   "arcChartHead": "Cross-day threads · {0}{1}",
   "arcRestLabel": "{0} more not shown",
   "arcSpanDays": "across {0} days",
