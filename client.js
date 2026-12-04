@@ -307,7 +307,7 @@ window.__ModuleLoader__.load({
       }
       return out
     }
-    const VERSION = '2.5.2'
+    const VERSION = '2.6.0'
     const KIND = 'chronicle'
 
     /**
