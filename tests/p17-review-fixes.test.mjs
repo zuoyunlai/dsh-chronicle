@@ -457,3 +457,19 @@ test('CLI import claude-code：写入事件行，重复导入按 sid#seq 去重'
     assert.equal(second.length, 2, '重复导入不能写重复行')
   })
 })
+
+/* ---------- locale 真源与派生物一致 ---------- */
+
+test('locale/*.json 是 client 内联表的派生：键集与值一致（漂移门）', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { extractI18N } = await import('../scripts/gen-locale.mjs')
+  const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  const I18N = extractI18N(source)
+  for (const lang of ['zh', 'en']) {
+    const json = JSON.parse(await readFile(new URL(`../locale/${lang}.json`, import.meta.url), 'utf8'))
+    const inline = Object.keys(I18N[lang]).sort()
+    const onDisk = Object.keys(json).filter((key) => key !== 'meta').sort()
+    assert.deepEqual(onDisk, inline, `${lang} 的 locale 文件与内联表键集不同`)
+    for (const key of inline) assert.equal(json[key], I18N[lang][key], `${lang}.${key} 文案不一致`)
+  }
+})

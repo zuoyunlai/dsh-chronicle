@@ -58,6 +58,7 @@
 - 仓库根 `.gitignore` 覆盖运行时产物目录（chronicle/ facts/ entities/ arcs/ capsules/ index/ graph/）。
 - 标题生成：简短输入（「继续」「已经重启」）时优先「工作区 · 动作」，其次才是「改 文件名」——标题说明在做什么，而不是动了哪个文件（§5.2-C）。
 - 导出追溯（§6.3）：每条规则带第一个证据 `ref`，证据悬空的显式标「证据未核验，谨慎采用」；事实页 frontmatter 声明 `scope`，导出/检索按声明过滤。
+- 面板文案真源与派生物打通：`locale/zh.json`/`en.json` 由 `scripts/gen-locale.mjs` 从 client 内联表生成（89 键），`--check` 做漂移门并接入 CI；宿主端点下发同一份内容，client 启动时覆盖。
 - 面板文案外提闭环：宿主 summary 宣告 `localeEndpoint`，面板启动时取一次 `/chronicle/api/locale` 覆盖内联表（取不到继续用内联表，老宿主与测试桩不受影响）；缺键仍走「当前语言 → 英文 → key 名」回落。
 - 新增独立 CLI（§6.4 第一步）与 **Claude Code 适配器**：`import claude-code <会话.jsonl>` 把 Claude Code 的会话行转成同一事件格式（思考块丢弃、成功 toolresult 只留 ok、失败留正文、子代理默认跳过），重复导入按 sid#seq 去重；用本机真实会话（80 行 / 1 会话）实测解析通过。：`bin/chronicle.mjs` + `package.json bin`，`dsh-chronicle close <day> --data --vault` 不依赖 DSH 宿主即可收口；宿主只承担采集，事件写成同一格式的其他 harness 可直接复用。
 - 时间胶囊：明确**永不自动删除**（`keepDays` 只清 events；胶囊是留给未来的话，按天删是反的）。
