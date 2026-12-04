@@ -376,3 +376,22 @@ test('renderRulesMarkdown：规则带证据 ref；证据悬空的标「未核验
   const page = renderFactPage({ id: 'x', kind: 'convention', title: 'x', project: 'p', scope: 'tool-self', bornOn: 'd', status: 'single', evidence: [] })
   assert.match(page, /^scope: tool-self$/m, '事实页要声明 scope')
 })
+
+/* ---------- §6.4：独立 CLI 收口 ---------- */
+
+test('CLI：close <day> 不需要宿主，直接产出周文件（--help 返回 0）', async () => {
+  const { run } = await import('../bin/chronicle.mjs')
+  await withDirs(async (dataDir, vaultDir) => {
+    const day = '2026-12-01'
+    await writeFile(
+      join(dataDir, 'events', `${day}.jsonl`),
+      JSON.stringify({ v: 1, sid: 's1', seq: 1, ts: `${day}T10:00:00+08:00`, kind: 'user', text: '决定把 CLI 收口先做出来', chars: 13, ws: 'p' }) + '\n',
+    )
+    const code = await run(['node', 'chronicle.mjs', 'close', day, '--data', dataDir, '--vault', vaultDir, '--no-git'])
+    assert.equal(code, 0)
+    const files = (await readdir(join(vaultDir, 'chronicle'))).filter((name) => name.endsWith('.md'))
+    assert.equal(files.length, 1, '应产出周文件')
+    assert.equal(await run(['node', 'chronicle.mjs', '--help']), 0)
+    assert.equal(await run(['node', 'chronicle.mjs', 'close', '2026-01-01', '--data', dataDir, '--vault', vaultDir]), 1, '没有事件返回 1')
+  })
+})
