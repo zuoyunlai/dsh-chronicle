@@ -17,6 +17,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
+// 语言必须钉死（2026-12-04）：CI 的 ubuntu `navigator.language` 是 en-US，本机 Windows 是 zh-CN，
+// 同一批「应为中文」的断言会在 CI 全红、本地全绿（v2.6.0 / v2.6.1 的 tag 都栽在这里）。
+// 英文用例自己传 `uiLocale: 'en'`，不受影响。
+try {
+  Object.defineProperty(globalThis, 'navigator', { value: { language: 'zh-CN' }, configurable: true })
+} catch {
+  // Node 把 navigator 定义成不可重定义的属性时，退回 document.lang（resolveLocale 先看它）
+}
+if (typeof globalThis.document === 'undefined') {
+  globalThis.document = { documentElement: { lang: 'zh-CN' } }
+}
+
 const CLIENT_PATH = new URL('../client.js', import.meta.url)
 
 /** 最小 React 实现：够跑 Panel 的渲染体，不追求真实调度。 */

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2.6.2 — 2026-12-04
+
+**再修一次发版门禁：语言钉死要覆盖 `document`。**
+
+- p9 顶部把 `navigator.language` 钉成 `zh-CN`，并在 `navigator` 不可重定义时退回 `document.documentElement.lang`（`resolveLocale` 先看它）
+- v2.6.1 只改了 `renderSeeded`，而失败的四个用例是直接 `__seedSlot` 的，没走那个 helper
+
 ## 2.6.1 — 2026-12-04
 
 **修发版门禁：面板用例的语言依赖。**
