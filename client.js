@@ -307,7 +307,7 @@ window.__ModuleLoader__.load({
       }
       return out
     }
-    const VERSION = '2.6.2'
+    const VERSION = '2.6.3'
     const KIND = 'chronicle'
 
     /**
@@ -1494,8 +1494,22 @@ window.__ModuleLoader__.load({
      * 近 7 天摘要：一段可直接复制的文字。
      * C2 冻结纪传体后，用这块补面板首屏（0 新 API，只用 recent 已返回的 dayList）。
      */
-    function weekDigestText(dayList) {
-      const list = Array.isArray(dayList) ? dayList : []
+    function weekDigestText(dayList, digest) {
+      // 2026-12-04 实机：摘要原来只用 recent 的 dayList（limit=200），忙的一周只覆盖 3 天。
+      // summary 现在带全量按天聚合的 digest；有它就用它，没有（老宿主/测试桩）退回 dayList。
+      const full = Array.isArray(digest) ? digest : []
+      const list =
+        full.length > 0
+          ? full.map((day) => ({
+              day: day.day,
+              count: Number(day.count) || 0,
+              summary: day.summary || '',
+              entries: Array.isArray(day.tops) ? day.tops : [],
+              topsOnly: true,
+            }))
+          : Array.isArray(dayList)
+            ? dayList
+            : []
       if (list.length === 0) return ''
       const countOf = (day) =>
         Number(day.count) || (Array.isArray(day.entries) ? day.entries.length : 0) || 0
@@ -1505,18 +1519,20 @@ window.__ModuleLoader__.load({
         lines.push('', String(day.day || '') + tf('digestDay', countOf(day)))
         const summary = String(day.summary || '').trim()
         if (summary) lines.push(summary.length > 120 ? summary.slice(0, 120) + '…' : summary)
-        const tops = (Array.isArray(day.entries) ? day.entries : [])
-          .slice()
-          .sort((a, b) => (Number(b.importance) || 1) - (Number(a.importance) || 1))
-          .slice(0, 3)
+        const tops = day.topsOnly
+          ? day.entries
+          : (Array.isArray(day.entries) ? day.entries : [])
+              .slice()
+              .sort((a, b) => (Number(b.importance) || 1) - (Number(a.importance) || 1))
+              .slice(0, 3)
         for (const entry of tops) lines.push('- ★' + (entry.importance || 1) + ' ' + (entry.title || ''))
       }
       return lines.join('\n')
     }
 
-    function WeekDigest({ dayList }) {
+    function WeekDigest({ dayList, digest }) {
       const [copied, setCopied] = useState('')
-      const text = weekDigestText(dayList)
+      const text = weekDigestText(dayList, digest)
       if (!text) return null
       const copy = () => {
         try {
@@ -1941,7 +1957,7 @@ window.__ModuleLoader__.load({
                       : h(
                           'div',
                           null,
-                          h(WeekDigest, { dayList: state.dayList }),
+                          h(WeekDigest, { dayList: state.dayList, digest: summary && summary.digest }),
                           renderTimeline(state.dayList, state.entries, recentLimit),
                           // 本地切片：点一下只是多渲染 30 条，不再打接口（零往返）
                           recentShown < recentTotal

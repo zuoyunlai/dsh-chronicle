@@ -1231,3 +1231,35 @@ test('对比度：T.faint 的 fallback ≥ 4.5:1（C5）', async () => {
   // 仍然要比主文字暗：提对比度不等于把层级抹平
   assert.ok(relativeLuminance(color) < relativeLuminance('#e8eaed'), 'T.faint 不该比主文字更亮')
 })
+
+test('近 7 天摘要优先用 summary.digest（不受 recent limit=200 影响）', async () => {
+  const { mod, log, React } = await loadClient()
+  const ctx = makeCtx(log)
+  mod.apply(ctx)
+  const Body = bodyOf(log)
+
+  // dayList 只有 1 天（模拟 recent 被 200 条上限截断），digest 有完整 2 天
+  const dayList = [
+    { day: '2026-12-03', summary: '', count: 1, entries: [{ ref: 'z#1', title: '流水里的低分条', importance: 2 }] },
+  ]
+  const summary = {
+    uiLocale: 'zh',
+    entries: 2196,
+    edges: 1135,
+    todayEntries: 0,
+    digest: [
+      { day: '2026-12-03', count: 86, summary: '', tops: [{ importance: 5, title: '摘要里的高分条' }] },
+      { day: '2026-12-02', count: 58, summary: '', tops: [] },
+    ],
+  }
+  React.__resetSlots()
+  React.__seedSlot(2, { loading: false, error: '', entries: dayList[0].entries, summary, view: 'recent', dayList })
+  renderToLog(Body(), React, log)
+
+  const text = JSON.stringify(log.elements)
+  assert.ok(text.includes('近 2 天'), '天数应取 digest 覆盖的天数')
+  assert.ok(text.includes('144'), '条数应取 digest 的真实条数（86+58）')
+  assert.ok(text.includes('摘要里的高分条'), 'top 条目应来自 digest')
+  // 摘要块必须用 digest 的 top（dayList 那条仍会出现在下面的时间轴里，那是另一块）
+  assert.ok(text.includes('摘要里的高分条'), '摘要 top 应来自 digest，实际：' + text.slice(0, 600))
+})

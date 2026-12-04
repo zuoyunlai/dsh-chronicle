@@ -473,3 +473,25 @@ test('locale/*.json 是 client 内联表的派生：键集与值一致（漂移�
     for (const key of inline) assert.equal(json[key], I18N[lang][key], `${lang}.${key} 文案不一致`)
   }
 })
+
+/* ---------- 近 7 天摘要：summary.digest 全量聚合 ---------- */
+
+test('summary.digest：按天聚合真实条数与 top，不受 recent 分页上限影响', async () => {
+  const { createChronicleApi } = await import('../lib/api.js')
+  const dayOf = (ago) => {
+    const d = new Date(Date.now() - ago * 86400000)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  const entries = []
+  for (let i = 0; i < 12; i += 1) entries.push({ ref: `a#${i}`, day: dayOf(0), title: `今天的第 ${i} 条`, importance: i, daySummary: '今天的日结' })
+  for (let i = 0; i < 3; i += 1) entries.push({ ref: `b#${i}`, day: dayOf(1), title: `昨天的第 ${i} 条`, importance: 3 })
+  entries.push({ ref: 'c#1', day: dayOf(9), title: '窗口外', importance: 5 })
+  const api = createChronicleApi({ loadCorpus: async () => ({ entries, edges: [] }) })
+  const summary = await api.summary()
+  assert.equal(summary.digest.length, 2, '7 天窗口内只有两天')
+  const today = summary.digest.find((d) => d.day === dayOf(0))
+  assert.equal(today.count, 12, '条数必须是真实条数，不是分页后的')
+  assert.equal(today.tops.length, 5, '每天 top 默认 5 条')
+  assert.equal(today.tops[0].importance, 11)
+  assert.equal(today.summary, '今天的日结')
+})
