@@ -258,6 +258,26 @@ window.__ModuleLoader__.load({
       return false
     }
 
+    /**
+     * 用宿主下发的文案表覆盖内联表（2026-12-04 评审：locale 外提后宿主是文案真源）。
+     * 表里没有的键保持内联值；返回是否有变更。
+     */
+    function applyLocaleTable(table) {
+      if (!table || typeof table !== 'object') return false
+      let changed = false
+      for (const lang of ['zh', 'en']) {
+        const src = table[lang]
+        if (!src || typeof src !== 'object') continue
+        for (const [key, value] of Object.entries(src)) {
+          if (typeof value === 'string' && I18N[lang][key] !== value) {
+            I18N[lang][key] = value
+            changed = true
+          }
+        }
+      }
+      return changed
+    }
+
     const isZh = () => currentLocale === 'zh'
     /**
      * 取一条文案。
@@ -1599,11 +1619,27 @@ window.__ModuleLoader__.load({
       // 「近期」当前渲染到第几页（每页 RECENT_PAGE_SIZE 条，本地切片，不发请求）
       const [page, setPage] = useState(1)
       const seq = useRef(0)
+      // 文案表从宿主覆盖后需要一次重渲染（表在模块级，改它不会自动触发渲染）
+      const [, setLocaleRev] = useState(0)
       // 渲染期同步语言：state.summary.uiLocale 由宿主下发。
       // 不能只在 load() 里 setLocale —— 重渲染时（比如切视图）就拿不到了。
       if (state.summary && (state.summary.uiLocale === 'zh' || state.summary.uiLocale === 'en')) {
         currentLocale = state.summary.uiLocale
       }
+
+      // 文案外提：只在宿主 summary 宣告 localeEndpoint 时取一次；读不到就继续用内联表
+      const localeEndpoint = Boolean(state.summary && state.summary.localeEndpoint)
+      useEffect(() => {
+        if (!localeEndpoint) return undefined
+        let alive = true
+        call('locale')
+          .then((table) => {
+            if (!alive) return
+            if (applyLocaleTable(table)) setLocaleRev((n) => n + 1)
+          })
+          .catch(() => {})
+        return () => { alive = false }
+      }, [localeEndpoint])
 
       // 图谱 → 视图：绿点（事实）去事实库定位，褐点/黄点（文件/项目）去检索
       const nodeClick = useCallback((name, kind) => {
