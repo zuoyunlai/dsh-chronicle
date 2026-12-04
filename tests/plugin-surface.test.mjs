@@ -154,10 +154,10 @@ test('webServer 通过 inject 就绪时，路由真的注册上（0.5.2 故障�
     const ping = ctx.registered.find((tool) => tool.name === 'chronicle_ping')
     const value = await ping.execute({}, {})
     assert.equal(value.routes.ok, true, '应当注册成功')
-    assert.equal(value.routes.disposers, 9, '8 条 exact + 1 条 prefix')
-    assert.equal(routes.length, 9)
+    assert.equal(value.routes.disposers, 10, '9 条 exact + 1 条 prefix（含 locale）')
+    assert.equal(routes.length, 10)
     const text = ping.output.render({}, value)[0].text
-    assert.match(text, /面板 API 已注册 9 条/)
+    assert.match(text, /面板 API 已注册 10 条/)
   })
 })
 

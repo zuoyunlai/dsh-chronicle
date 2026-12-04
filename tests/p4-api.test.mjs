@@ -113,6 +113,7 @@ test('路由形状：四个 exact + 一个 prefix，且注册结果可查', () =
     '/chronicle/api/arcs',
     '/chronicle/api/facts',
     '/chronicle/api/graph',
+    '/chronicle/api/locale',
     '/chronicle/api/recent',
     '/chronicle/api/related',
     '/chronicle/api/search',
@@ -125,8 +126,8 @@ test('路由形状：四个 exact + 一个 prefix，且注册结果可查', () =
 
   // 注册结果必须可查（0.5.1 的教训：异常被吞，外部只看得到 404）
   assert.equal(routes.report.ok, true)
-  assert.equal(routes.report.disposers, 9)
-  assert.equal(routes.report.attempts.filter((a) => a.ok).length, 9)
+  assert.equal(routes.report.disposers, 10)
+  assert.equal(routes.report.attempts.filter((a) => a.ok).length, 10)
 })
 
 test('路由：exact 端点回 JSON 200，坏参数退回默认', async () => {

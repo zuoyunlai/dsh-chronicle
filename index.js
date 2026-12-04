@@ -960,6 +960,15 @@ export function apply(ctx, config) {
     readState: () => readState(dataDir),
     // 界面语言下发给面板（auto / zh / en）
     uiLocale: () => String(config.uiLocale || 'auto'),
+    // 面板文案表（locale/*.json）：client 可覆盖内联表；读不到保持空表
+    readLocale: async () => {
+      try {
+        const read = async (name) => JSON.parse(await readMaybe(new URL(`./locale/${name}.json`, import.meta.url)))
+        return { zh: await read('zh'), en: await read('en') }
+      } catch {
+        return { zh: {}, en: {} }
+      }
+    },
     buildViz,
     loadGraph: async (limit) => {
       const base = await loadGraph(dataDir, { limit })

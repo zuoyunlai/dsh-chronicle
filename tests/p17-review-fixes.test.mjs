@@ -395,3 +395,15 @@ test('CLI：close <day> 不需要宿主，直接产出周文件（--help 返回 
     assert.equal(await run(['node', 'chronicle.mjs', 'close', '2026-01-01', '--data', dataDir, '--vault', vaultDir]), 1, '没有事件返回 1')
   })
 })
+
+/* ---------- locale 路由：宿主侧外提第一步 ---------- */
+
+test('面板 locale 端点：返回 zh/en 文案表；未接线时返回空表不炸', async () => {
+  const { createChronicleApi } = await import('../lib/api.js')
+  const base = { loadCorpus: async () => ({ entries: [], edges: [] }), neighborsOf: async () => [] }
+  assert.deepEqual((await createChronicleApi(base).locale()), { zh: {}, en: {} })
+  const api = createChronicleApi({ ...base, readLocale: async () => ({ zh: { title: '起居注' }, en: { title: 'Chronicle' } }) })
+  const value = await api.locale()
+  assert.equal(value.zh.title, '起居注')
+  assert.equal(value.en.title, 'Chronicle')
+})
