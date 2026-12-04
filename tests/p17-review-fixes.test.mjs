@@ -358,3 +358,21 @@ test('applySupersedes：旧事实记 end-dating，新事实记反向 supersedes�
   const newer = renderFactPage({ ...newFact, supersededBy: '' })
   assert.match(newer, /取代了：`decision-旧`/)
 })
+
+/* ---------- §6.3：导出带证据 ref，未核验显式降级 ---------- */
+
+test('renderRulesMarkdown：规则带证据 ref；证据悬空的标「未核验」；页面声明 scope', async () => {
+  const { renderRulesMarkdown } = await import('../lib/rules.js')
+  const { renderFactPage } = await import('../lib/facts.js')
+  const md = renderRulesMarkdown(
+    [
+      { id: 'convention-a', kind: 'convention', scope: 'general', project: 'p', title: '规矩 A', statement: '先核实', status: 'single', evidence: ['s1#1'], timeline: [] },
+      { id: 'pitfall-b', kind: 'pitfall', scope: 'general', project: 'p', title: '坑 B', detector: '看到 X 就查 Y', rationale: '根因 Z', status: 'single', evidence: ['s2#2'], evidenceStale: true, timeline: [] },
+    ],
+    { generatedAt: '2026-12-04' },
+  )
+  assert.match(md, /\*\*规矩 A\*\*：先核实 · `s1#1`/, '导出要带证据 ref')
+  assert.match(md, /先查：坑 B（根因 Z）\(证据未核验，谨慎采用\) · `s2#2`|先查：坑 B（根因 Z）（证据未核验，谨慎采用） · `s2#2`/, '悬空证据要显式降级：' + md)
+  const page = renderFactPage({ id: 'x', kind: 'convention', title: 'x', project: 'p', scope: 'tool-self', bornOn: 'd', status: 'single', evidence: [] })
+  assert.match(page, /^scope: tool-self$/m, '事实页要声明 scope')
+})

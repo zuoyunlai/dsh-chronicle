@@ -157,7 +157,7 @@ dsh plugin --profile <你的 profile> add dsh-chronicle
 ### 数据保留（`dsh.disclosure.retention`）
 
 全部留在本机，插件不自动上传。`keepDays=0`（默认）时**也不自动删除**，清理要你自己动手；
-把它设成正整数才会按天清理 `events/`（`facts/` 与产物永不自动删）。
+把它设成正整数才会按天清理 `events/`（`facts/` 与产物永不自动删）；`capsules/` 的时间胶囊同样**永不自动删除**——它们是留给未来自己的话，按天清理是反的，要删请手动删。
 
 ---
 
