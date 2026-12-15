@@ -20,9 +20,9 @@
 
 产物是一个独立的 Obsidian vault，**零第三方依赖**——`dependencies` 为空，只声明宿主自带的 `@deepseek-ai/*`。
 
-> **状态：v2.6.4**（定位：可审的决策台账 + 编年史）
+> **状态：v2.6.5**（定位：可审的决策台账 + 编年史）
 > 采集 → 回捞 → 纲要 → 规则/LLM 打分 → **日结 + 七块** → 周文件 → 按天时间轴 → 实体图与实体页 → 事实库 → 跨天线索 → 规则导出 → 右侧栏面板。
-> 261 条测试（`npm test`）全绿。
+> 262 条测试（`npm test`）全绿。
 
 ---
 
@@ -143,7 +143,7 @@ dsh-chronicle close 2026-11-20 --data ~/.dsh/dsh-chronicle --vault ~/dsh-chronic
 | `sessions:read` | 后台回捞读历史会话（只读，不改写任何会话） |
 | `system-prompt:write` | 往系统提示里追加**一行**摘要（见下方披露） |
 | `fs:read` | 读自己的数据目录 |
-| `network:egress` | 面板客户端 `fetch` 同源的 `/chronicle/api/*`（同源、只读、仅回环） |
+| `network:egress` | 面板客户端 `fetch` 同源的 `/chronicle/api/*`（同源、只读；DSH 0.2.2-rc.2 起由宿主默认强制鉴权，未登录直连返回 401，插件回环守卫仅作纵深防御） |
 
 `dsh.labels` 标了 `prompt-modification`——因为确实会动系统提示。
 
@@ -200,7 +200,7 @@ dsh-chronicle close 2026-11-20 --data ~/.dsh/dsh-chronicle --vault ~/dsh-chronic
 | `uiLocale` | `auto` | 面板语言：`auto` / `zh` / `en` |
 | `weekFile` | `true` | 按周一个文件；关掉退回按天（一年 365 个文件会拖垮 Obsidian） |
 | `includeSubagent` | `false` | 是否收录子代理会话 |
-| `panelGuard` | `loopback` | 面板路由只接受回环 peer + 回环 Host 的 GET；`off` 仅在局域网访问且知情时用 |
+| `panelGuard` | `loopback` | 面板路由只接受回环 peer + 回环 Host 的 GET。DSH 0.2.2-rc.2 起宿主对 `webServer.register` 的路由默认 `auth:'required'`，未带登录凭据直连返回 401（面板在 Web 登录态与 Desktop 会话内正常）；`off` 只关闭插件自己的回环守卫，关不掉宿主鉴权，仅在局域网访问且知情时用 |
 | `keepDays` | `0` | `>0` 时自动清理这么久之前的 `events/*.jsonl`（0 = 永不清理） |
 
 完整清单见 `chronicle_ping` 输出或设置页。
@@ -283,7 +283,12 @@ rm -rf ~/.dsh/dsh-chronicle ~/dsh-chronicle-vault
   （按 tick 窗口去重后落盘）。面板检索仍不记命中（只读面，GET 不带写盘副作用）。
 - **只记失败的工具正文**：成功的工具结果不写事件行（实测 5,993 条里没有一条被产物引用）；
   失败的连正文一起留（截断 400 字），`chronicle_doctor` 会直接报「那天为什么失败」。
-- **跨宿主版本**：`plugin_doctor` 的 X1（peer 走廊）用的是过期基线，实测宿主 0.2.2-rc.1 满足 `^0.2.1-rc.1`，**不需要改**。
+- **跨宿主版本**：支持 0.2.2 线与 0.3 线——`engines.dsh` / `peerDependencies["@deepseek-ai/dsh"]` 为 `>=0.2.2-0 <0.4.0-0`，
+  `@deepseek-ai/dsh-client-ui-sidebar-right` 为 `^0.2.1-rc.1 || ^0.3.0-rc.2`，`react` peer 为 `^19.3.1`。
+  2026-12-15 在 DSH `0.3.0-rc.2` 实测复核：bundle enabled 无 error、六服务就绪、10 条面板路由已注册、客户端槽位 active，
+  并在此版本上完成 `2026-12-14` 的 LLM 收口（见 CHANGELOG 2.6.5）。注意宿主的版本判定带 `includePrerelease:true`：
+  旧的 `<0.3.0` 会放行 `0.3.0-rc.*` 却拒绝 `0.3.0` 正式版，所以上界必须是 `<0.4.0-0`（或只跟 0.3 线的 `^0.3.0-rc.2`）。
+  `plugin_doctor` 的 X1（peer 走廊）若仍报 FAIL，是它内置基线停在 `0.2.1-alpha.1` 的过期信息，不是真实宿主结论。
   `dsh.client.inject` 里的 `@deepseek-ai/dsh-client-ui-slots` 是宿主运行时提供的逻辑模块（不是 npm 包），
   `dsh-better-sidebar` / `dsh-rightbar-quicknav` 同样这么声明，**不要删**。
 

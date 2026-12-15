@@ -22,9 +22,9 @@ Every day, **Chronicle (qiju-zhu)** closes what you did with DeepSeek Harness in
 
 The output is a standalone Obsidian vault with **zero third-party dependencies** — `dependencies` is empty; it only declares the host-provided `@deepseek-ai/*`.
 
-> **Status: v2.5.2** (positioning: an auditable decision ledger + chronicle)
+> **Status: v2.6.5** (positioning: an auditable decision ledger + chronicle)
 > Capture → backfill → outline → rule/LLM scoring → **daily digest + seven blocks** → weekly file → per-day timeline → entity graph and entity pages → fact library → cross-day leads → rule export → right-sidebar panel.
-> 261 tests (`npm test`), all green.
+> 262 tests (`npm test`), all green.
 
 ---
 
@@ -146,7 +146,7 @@ In `package.json`, under `dsh.capabilities`, the plugin declares the host surfac
 | `sessions:read` | Background backfill reads historical sessions (read-only, never rewrites any session) |
 | `system-prompt:write` | Appends **one line** of summary to the system prompt (see disclosure below) |
 | `fs:read` | Reads its own data directory |
-| `network:egress` | The panel client `fetch`es same-origin `/chronicle/api/*` (same-origin, read-only, loopback only) |
+| `network:egress` | The panel client `fetch`es same-origin `/chronicle/api/*` (same-origin, read-only; since DSH 0.2.2-rc.2 the host enforces its own authentication by default — an unauthenticated direct call gets 401, and the plugin's loopback guard remains as defence in depth) |
 
 `dsh.labels` marks it as `prompt-modification` — because it genuinely touches the system prompt.
 
@@ -203,7 +203,7 @@ only a positive integer makes it prune `events/` by age (`facts/` and the output
 | `uiLocale` | `auto` | Panel language: `auto` / `zh` / `en` |
 | `weekFile` | `true` | One file per week; turning it off falls back to per-day (365 files a year will bog down Obsidian) |
 | `includeSubagent` | `false` | Whether to include subagent sessions |
-| `panelGuard` | `loopback` | Panel routes accept only GET from loopback peers with a loopback Host; use `off` only for LAN access and only with full awareness |
+| `panelGuard` | `loopback` | Panel routes accept only GET from loopback peers with a loopback Host. Since DSH 0.2.2-rc.2, routes registered through `webServer.register` default to `auth:'required'`: an unauthenticated direct call gets 401 (the panel works inside a logged-in Web session and inside Desktop). `off` only disables the plugin's own loopback guard, not host authentication; use it only for LAN access with full awareness |
 | `keepDays` | `0` | When `>0`, automatically prune `events/*.jsonl` older than this (0 = never prune) |
 
 For the full list, see the `chronicle_ping` output or the settings page.
@@ -286,7 +286,13 @@ after which — if the event file changed — the next tick re-closes automatica
   (deduplicated per tick window before being written to disk). Panel search still does not record hits (a read-only surface; GET carries no disk-write side effect).
 - **Tool bodies are recorded only on failure**: successful tool results write no event line (measured: not one of 5,993 was ever referenced by an output);
   failures keep their body too (truncated to 400 chars), so `chronicle_doctor` reports directly "why it failed that day".
-- **Cross-host versions**: `plugin_doctor`'s X1 (peer corridor) uses an outdated baseline; measured: host 0.2.2-rc.1 satisfies `^0.2.1-rc.1`, so **no change is needed**.
+- **Cross-host versions**: supports both the 0.2.2 and 0.3 lines — `engines.dsh` / `peerDependencies["@deepseek-ai/dsh"]` is `>=0.2.2-0 <0.4.0-0`,
+  `@deepseek-ai/dsh-client-ui-sidebar-right` is `^0.2.1-rc.1 || ^0.3.0-rc.2`, and the `react` peer is `^19.3.1`.
+  Verified on DSH `0.3.0-rc.2` on 2026-12-15: bundle enabled with no error, six services ready, 10 panel routes registered, client slots active,
+  and the `2026-12-14` LLM close completed on this version (see CHANGELOG 2.6.5). Note that the host's version check uses
+  `includePrerelease:true`: the old `<0.3.0` accepted `0.3.0-rc.*` but would reject the final `0.3.0`, which is why the upper bound is
+  `<0.4.0-0` (or `^0.3.0-rc.2` if you only follow the 0.3 line). If `plugin_doctor`'s X1 still reports FAIL, its built-in baseline is
+  pinned at `0.2.1-alpha.1` and is stale, not a verdict on the real host.
   `@deepseek-ai/dsh-client-ui-slots` in `dsh.client.inject` is a logic module provided by the host runtime (not an npm package);
   `dsh-better-sidebar` / `dsh-rightbar-quicknav` declare it the same way — **do not delete it**.
 

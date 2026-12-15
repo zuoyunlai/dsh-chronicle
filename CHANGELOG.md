@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2.6.5 — 2026-12-15
+
+**适配 DSH 0.3.0-rc.2：放宽宿主版本区间，0.3 正式版不再被旧上界挡住。**
+
+- `engines.dsh` 与 `peerDependencies["@deepseek-ai/dsh"]`：`>=0.2.2-0 <0.3.0` → `>=0.2.2-0 <0.4.0-0`。
+  宿主的版本判定是 `semver.satisfies(runtime, range, { includePrerelease: true })`：旧区间把预发布 `0.3.0-rc.2` 当作 `<0.3.0` 放行（所以现在能加载），但 `0.3.0` / `0.3.1` 正式版不满足，升级后会被判 `incompatible-version` 整行停用。新上界 `<0.4.0-0` 放行 0.3 正式版与 0.3 补丁版，同时排除 0.4 预发布。
+- `peerDependencies["@deepseek-ai/dsh-client-ui-sidebar-right"]`：`^0.2.1-rc.1` → `^0.2.1-rc.1 || ^0.3.0-rc.2`（caret 在 0.x 锁次版本，旧区间不含 0.3 线；optional peer 当前不挡加载，但 npm/peer 体检会报）。
+- `peerDependencies.react`：`>=18.2.0` → `^19.3.1`。DSH 0.3 的 Web/Desktop 客户端只提供 React 19.3；插件客户端只用 `createElement` 与 hooks，无 `findDOMNode` / `ReactDOM` / `defaultProps` 等已移除 API。
+- 实测复核（2.6.4，2026-12-15）：在 `0.3.0-rc.2` 上 `dsh-chronicle` bundle enabled 无 error、Config schema 已识别；`chronicle_ping` 六服务全 ✓、10 条面板路由已注册；`chronicle_facts` / `chronicle_today` 可执行；客户端两个面板 slot key 均 `active`，10 个主题 token 均在；`2026-12-14` 于 00:36:20 由 `boot` 收口产出 `2026-W51.md`（含 LLM 日结）并本地提交。
+- 面板 API 口径更新：DSH 0.2.2-rc.2 起 `webServer.register` 默认 `auth: 'required'`，未带登录凭据直接请求 `/chronicle/api/*` 返回 401（实测）；Web 同源登录态与 Desktop 的 `dsh-app://app` 转发会带上宿主会话凭据，面板照常可用。插件自己的回环守卫保留作纵深防御，**不要**给路由加 `auth: 'anonymous'`。
+- 文档：README / README.en 的跨宿主说明更新为 `0.3.0-rc.2` 复核记录，补宿主鉴权口径；英文版状态行从落后的 `v2.5.2` 对齐到 `v2.6.5`。
+- 验收：`node --check index.js client.js` 通过、`package.json` 解析通过、`npm test` **262/262** 通过；semver 复核新区间接受 `0.3.0-rc.2` / `0.3.0` / `0.3.1` 且拒绝 `0.4.0-rc.1`。
+
 ## 2.6.4 — 2026-12-04
 
 **日卡条数与摘要对齐（实机 `30 items` vs 摘要 `86 items`）。**
